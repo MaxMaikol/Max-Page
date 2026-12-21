@@ -22,8 +22,9 @@ function safeUrl(path = "") {
 function isUploadedTool(t) {
   return typeof t.path === "string" && t.path.includes(STORAGE_MARK) && t.path.startsWith(config.supabaseUrl || "https://");
 }
+function directUrl(t) { return isUploadedTool(t) ? "" : safeUrl(t.path); }
 function toolHref(t) {
-  return isUploadedTool(t) ? `#tool=${encodeURIComponent(t.id)}` : (safeUrl(t.path) || "#");
+  return isUploadedTool(t) || directUrl(t) ? `#tool=${encodeURIComponent(t.id)}` : "#";
 }
 
 async function loadCatalog() {
@@ -66,7 +67,7 @@ function renderTools() {
     const icon = t.icon || categoryIcons[t.category] || "✦";
     return `<article class="tool-card" style="--glow:${esc(/^#[0-9a-f]{3,8}$/i.test(t.color || "") ? t.color : "#a855f7")}"><div class="tool-visual">${image ? (isVideoUrl(image)
       ? `<video src="${esc(image)}#t=0.1" muted loop playsinline preload="metadata" aria-label="Vista previa de ${esc(t.name)}" data-card-video onerror="this.remove()"></video>`
-      : `<img src="${esc(image)}" alt="Vista previa de ${esc(t.name)}" loading="lazy" onerror="this.remove()">`) : ""}<span class="visual-fallback">${esc(icon)}</span></div><div class="tool-content"><div class="tool-heading"><h3>${esc(t.name)}</h3><span class="tool-tag">${esc(t.category || "TOOL")}</span></div><p class="tool-description">${esc(t.description || "Herramienta digital")}</p><div class="tool-bottom"><span class="tool-meta">MAX TOOL / ${esc(String(t.id).slice(0, 12).toUpperCase())}</span><div><button class="favorite ${fav.includes(t.id) ? "active" : ""}" data-fav="${esc(t.id)}" aria-label="Añadir a favoritos">${fav.includes(t.id) ? "★" : "☆"}</button> <a class="open-link" href="${esc(toolHref(t))}">ABRIR TOOL <span>↗</span></a></div></div></div></article>`;
+      : `<img src="${esc(image)}" alt="Vista previa de ${esc(t.name)}" loading="lazy" onerror="this.remove()">`) : ""}<span class="visual-fallback">${esc(icon)}</span></div><div class="tool-content"><div class="tool-heading"><h3>${esc(t.name)}</h3><span class="tool-tag">${esc(t.category || "TOOL")}</span></div><p class="tool-description">${esc(t.description || "Herramienta digital")}</p><div class="tool-bottom"><span class="tool-meta">MAX TOOL / ${esc(String(t.id).slice(0, 12).toUpperCase())}</span><div><button class="favorite ${fav.includes(t.id) ? "active" : ""}" data-fav="${esc(t.id)}" aria-label="Añadir a favoritos">${fav.includes(t.id) ? "★" : "☆"}</button> <a class="open-link" href="${esc(toolHref(t))}" data-direct="${esc(directUrl(t))}">ABRIR TOOL <span>↗</span></a></div></div></div></article>`;
   }).join("");
   $("#emptyState").classList.toggle("hidden", list.length > 0);
   watchCardVideos();
@@ -121,7 +122,7 @@ function withStoreShim(html, id) {
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + shim);
   return shim + html;
 }
-let viewerFrame = null, viewerToolId = null;
+let viewerFrame = null, viewerToolId = null, viewerReady = Promise.resolve();
 window.addEventListener("message", (e) => {
   if (!viewerFrame || e.source !== viewerFrame.contentWindow) return;
   const msg = e.data;
@@ -135,19 +136,40 @@ function closeViewer() {
   if (!viewer) return;
   viewer.remove(); viewer = null; viewerFrame = null; viewerToolId = null;
   document.body.style.overflow = "";
+}
+// Close button / Escape: step back in history if we pushed the tool, so Back and Close behave the same.
+function requestCloseViewer() {
+  if (history.state && history.state.maxTool) { history.back(); return; }
+  closeViewer();
   if (location.hash.startsWith("#tool=")) history.replaceState(null, "", location.pathname + location.search);
 }
 async function openViewer(tool) {
   closeViewer();
+  let markReady; viewerReady = new Promise((res) => { markReady = res; });
+  const direct = directUrl(tool);
   viewer = document.createElement("div");
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-label", tool.name);
   viewer.style.cssText = "position:fixed;inset:0;z-index:9999;background:#080611;display:flex;flex-direction:column";
-  viewer.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid rgba(195,138,255,.35);color:#fff;font:600 14px system-ui"><span>${esc(tool.name)}</span><button type="button" class="send-button" data-close-viewer>CERRAR ✕</button></div><div data-viewer-body style="flex:1;display:grid;place-items:center;color:#c9b8ff;font:14px system-ui">Cargando herramienta…</div>`;
+  viewer.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid rgba(195,138,255,.35);color:#fff;font:600 14px system-ui"><span>${esc(tool.name)}</span><span style="display:flex;gap:8px;align-items:center">${direct ? `<a href="${esc(direct)}" target="_blank" rel="noopener" style="color:#d9b8ff;font:9px var(--mono,monospace);letter-spacing:1px;text-decoration:none;border:1px solid #a855f755;padding:8px 10px;border-radius:4px">PESTAÑA NUEVA ↗</a>` : ""}<button type="button" class="send-button" data-close-viewer>CERRAR ✕</button></span></div><div data-viewer-body style="flex:1;display:grid;place-items:center;color:#c9b8ff;font:14px system-ui">Cargando herramienta…</div>`;
   document.body.appendChild(viewer);
   document.body.style.overflow = "hidden";
-  viewer.querySelector("[data-close-viewer]").onclick = closeViewer;
+  viewer.querySelector("[data-close-viewer]").onclick = requestCloseViewer;
   viewer.querySelector("[data-close-viewer]").focus();
+  if (direct) {
+    // A tool hosted in this same repository: load its page directly (same site, works like visiting it).
+    const frame = document.createElement("iframe");
+    frame.title = tool.name;
+    frame.allow = "clipboard-read; clipboard-write; fullscreen";
+    frame.style.cssText = "width:100%;height:100%;border:0;background:#080611";
+    frame.addEventListener("load", () => markReady(), { once: true });
+    frame.src = direct;
+    viewerFrame = null; viewerToolId = null;
+    const body = viewer.querySelector("[data-viewer-body]");
+    body.textContent = ""; body.style.display = "block"; body.appendChild(frame);
+    setTimeout(markReady, 4000);
+    return;
+  }
   try {
     const r = await fetch(tool.path, { cache: "no-store" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -158,23 +180,27 @@ async function openViewer(tool) {
     frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-downloads");
     frame.style.cssText = "width:100%;height:100%;border:0;background:#fff";
     viewerFrame = frame; viewerToolId = tool.id;
+    frame.addEventListener("load", () => markReady(), { once: true });
     frame.srcdoc = withStoreShim(html, tool.id);
     const body = viewer.querySelector("[data-viewer-body]");
     body.textContent = ""; body.style.display = "block"; body.appendChild(frame);
   } catch (error) {
     console.error("MAX PAGE viewer:", error);
     if (viewer) viewer.querySelector("[data-viewer-body]").textContent = "No se pudo abrir la herramienta. Inténtalo más tarde.";
+    markReady();
   }
 }
+let viewerToolIdOpen = null;
 function openToolFromHash() {
   const m = location.hash.match(/^#tool=(.+)$/);
-  if (!m) { closeViewer(); return; }
+  if (!m) { closeViewer(); viewerToolIdOpen = null; return; }
   const id = decodeURIComponent(m[1]);
-  const tool = catalog.find((t) => t.id === id && isUploadedTool(t));
-  if (tool) openViewer(tool);
+  if (viewer && viewerToolIdOpen === id) return;
+  const tool = catalog.find((t) => t.id === id && toolHref(t).startsWith("#tool="));
+  if (tool) { viewerToolIdOpen = id; openViewer(tool); }
 }
 window.addEventListener("hashchange", openToolFromHash);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeViewer(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewer) requestCloseViewer(); });
 
 // ---------- visitors online ----------
 // Each tab registers its visit on the server (IP and place are read there, never from the browser),
@@ -441,7 +467,13 @@ function launchTool(card, link, e) {
   const href = link.getAttribute("href") || "";
   if (!href || href === "#" || launching) return;
   const inViewer = href.startsWith("#tool=");
-  const go = () => { if (inViewer) location.hash = href.slice(1); else location.assign(link.href); };
+  const toolId = inViewer ? decodeURIComponent(href.slice(6)) : null;
+  const tool = toolId ? catalog.find((t) => t.id === toolId) : null;
+  const go = () => {
+    if (inViewer && tool) { history.pushState({ maxTool: toolId }, "", href); viewerToolIdOpen = toolId; openViewer(tool); }
+    else if (inViewer) location.hash = href.slice(1);
+    else location.assign(link.href);
+  };
   if (reduceMotion?.matches) { go(); return; }
   launching = true;
   const r = card.getBoundingClientRect();
@@ -460,10 +492,15 @@ function launchTool(card, link, e) {
   const status = document.getElementById("warpStatus");
   if (status) status.textContent = `Abriendo ${name}`;
   const finish = () => { ov.remove(); card.classList.remove("launching"); launching = false; };
+  const started = performance.now();
   setTimeout(() => {
     go();
-    if (inViewer) setTimeout(() => { ov.classList.add("warp-out"); setTimeout(finish, 480); }, 200);
-    else setTimeout(finish, 5000); // safety net if the browser stays on this page
+    if (!inViewer) { setTimeout(finish, 5000); return; } // safety net if the browser stays on this page
+    // The portal stays (full animation) until the tool has loaded, then closes over it.
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    Promise.race([viewerReady, wait(4500)])
+      .then(() => wait(Math.max(0, 1500 - (performance.now() - started))))
+      .then(() => { ov.classList.add("warp-out"); setTimeout(finish, 520); });
   }, 850);
 }
 // Coming back with the browser's Back button: clear any leftover warp.
@@ -478,9 +515,62 @@ document.getElementById("toolGrid").addEventListener("click", (e) => {
   const card = e.target.closest(".tool-card"), link = card?.querySelector(".open-link");
   if (!card || !link) return;
   const onLink = e.target.closest(".open-link");
-  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { if (!onLink) window.open(link.href, "_blank", "noopener"); return; }
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+    e.preventDefault();
+    window.open(link.dataset.direct ? new URL(link.dataset.direct, location.href).href : link.href, "_blank", "noopener");
+    return;
+  }
   e.preventDefault();
   launchTool(card, link, e);
 });
+
+// ---------- Admin entrance: red horror "WELCOME ADMIN" ----------
+function playHorrorSound() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const ac = new AC(), now = ac.currentTime, master = ac.createGain();
+    master.gain.value = .32; master.connect(ac.destination);
+    // low detuned drone that opens up
+    const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.setValueAtTime(160, now); lp.frequency.linearRampToValueAtTime(850, now + 1.7); lp.connect(master);
+    const dg = ac.createGain(); dg.gain.setValueAtTime(0, now); dg.gain.linearRampToValueAtTime(.45, now + .3); dg.gain.linearRampToValueAtTime(0, now + 2); dg.connect(lp);
+    [43.65, 46.2, 87.3].forEach((f) => { const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(f, now); o.frequency.linearRampToValueAtTime(f * .93, now + 2); o.connect(dg); o.start(now); o.stop(now + 2.05); });
+    // two heartbeats (lub-dub)
+    [.28, .46, .82, 1.0].forEach((t, i) => {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = "sine";
+      o.frequency.setValueAtTime(i % 2 ? 58 : 72, now + t); o.frequency.exponentialRampToValueAtTime(34, now + t + .2);
+      g.gain.setValueAtTime(0, now + t); g.gain.linearRampToValueAtTime(i % 2 ? .6 : .95, now + t + .012); g.gain.exponentialRampToValueAtTime(.001, now + t + .25);
+      o.connect(g); g.connect(master); o.start(now + t); o.stop(now + t + .3);
+    });
+    // burst of static at the start
+    const len = Math.floor(ac.sampleRate * .4), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const ns = ac.createBufferSource(), hp = ac.createBiquadFilter(), ng = ac.createGain();
+    ns.buffer = buf; hp.type = "highpass"; hp.frequency.value = 1500; ng.gain.value = .22;
+    ns.connect(hp); hp.connect(ng); ng.connect(master); ns.start(now);
+    setTimeout(() => ac.close().catch(() => {}), 2400);
+  } catch { /* sound is optional */ }
+}
+function enterAdmin(e, link) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
+  e.preventDefault();
+  if (reduceMotion?.matches) { location.assign(link.href); return; }
+  if (document.querySelector(".horror")) return;
+  try { sessionStorage.setItem("maxpage-admin-entry", String(Date.now())); } catch { /* ignore */ }
+  playHorrorSound();
+  const ov = document.createElement("div");
+  ov.className = "horror"; ov.setAttribute("aria-hidden", "true");
+  const drips = Array.from({ length: 9 }, (_, i) => `<i style="--l:${8 + i * 10.5 + (i % 3) * 2}%;--h:${50 + ((i * 37) % 90)}px;--d:${.55 + (i % 4) * .12}s;--w:${5 + (i % 3) * 3}px"></i>`).join("");
+  ov.innerHTML = `<div class="horror-flicker"></div><div class="horror-vignette"></div><div class="horror-noise"></div>
+    <div class="horror-text"><span class="horror-small">W E L C O M E</span><strong class="horror-big" data-text="ADMIN">ADMIN</strong><span class="horror-drips">${drips}</span><span class="horror-sub">ACCESO RESTRINGIDO · TE ESTÁBAMOS ESPERANDO</span></div>
+    <div class="horror-scan"></div><div class="horror-black"></div>`;
+  document.body.appendChild(ov);
+  const status = document.getElementById("warpStatus");
+  if (status) status.textContent = "Entrando al panel de administración";
+  setTimeout(() => location.assign(link.href), 1950);
+}
+window.addEventListener("pageshow", () => {
+  document.querySelectorAll(".horror").forEach((n) => n.remove());
+});
+document.querySelectorAll('a[href="admin/"], a[href="./admin/"], a.admin-link').forEach((a) => a.addEventListener("click", (e) => enterAdmin(e, a)));
 
 loadCatalog(); initPresence(); initAnnouncements(); initNinjaStage(); initClickFx();
