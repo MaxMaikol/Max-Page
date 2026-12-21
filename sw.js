@@ -1,6 +1,8 @@
-// MAX Page — service worker with reliable update handling.
-// Increase this version whenever the app shell or cache strategy changes.
-const CACHE = "max-page-v3";
+// MAX Page — service worker.
+// Network first for everything, so GitHub updates always arrive; the cache is only an offline fallback.
+// The admin area is never cached or intercepted.
+// Increase this version whenever the cache strategy changes.
+const CACHE = "max-page-v4";
 const CORE = [
   "./",
   "./index.html",
@@ -16,7 +18,7 @@ const CORE = [
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(CORE);
+    await cache.addAll(CORE.map((url) => new Request(url, { cache: "reload" })));
     await self.skipWaiting();
   })());
 });
@@ -34,35 +36,19 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes("/admin/")) return; // admin: always straight from the network
 
-  const isCatalog = url.pathname.endsWith("/data/tools.json");
-  const isNavigation = request.mode === "navigate";
-
-  // Always check the network first for the page and catalog so GitHub updates appear.
-  if (isNavigation || isCatalog) {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE);
-      try {
-        const response = await fetch(request, { cache: "no-store" });
-        if (response && response.ok) await cache.put(request, response.clone());
-        return response;
-      } catch (error) {
-        const cached = await cache.match(request);
-        if (cached) return cached;
-        if (isNavigation) return (await cache.match("./index.html")) || Response.error();
-        return Response.error();
-      }
-    })());
-    return;
-  }
-
-  // Cache-first for static assets; fetch and save anything not cached yet.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    const response = await fetch(request);
-    if (response && response.ok) await cache.put(request, response.clone());
-    return response;
+    try {
+      const response = await fetch(request, { cache: "no-cache" });
+      if (response && response.ok) await cache.put(request, response.clone());
+      return response;
+    } catch (error) {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      if (request.mode === "navigate") return (await cache.match("./index.html")) || Response.error();
+      return Response.error();
+    }
   })());
 });
