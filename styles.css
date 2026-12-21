@@ -46,3 +46,30 @@
 @media(prefers-reduced-motion:reduce){.ninja-sprite{animation:none!important;background-image:url("assets/hero/ninja-still.webp");background-size:100% 100%}.ninja-aura,.ninja-halo span{animation:none!important}}
 .admin-panel .ghost-link{background:#ffffff0b;border:1px solid #ffffff1c;color:#e7d4f5;padding:7px;border-radius:4px;font-size:11px;text-decoration:none;white-space:nowrap}
 .admin-panel .ghost-link:hover{border-color:#d58bff88}
+
+/* Notifications from the admin */
+.max-toasts{position:fixed;top:104px;right:24px;z-index:60;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 32px));pointer-events:none}
+.max-toast{pointer-events:auto;display:flex;gap:12px;align-items:flex-start;padding:14px 14px 14px 16px;border-radius:8px;border:1px solid #c084fc66;
+  background:linear-gradient(145deg,#1d1330f2,#0c0918f5);backdrop-filter:blur(14px);box-shadow:0 0 0 1px #ffffff08,0 18px 40px #00000080,0 0 30px #a855f744;
+  color:var(--text);animation:toastIn .45s cubic-bezier(.2,.9,.3,1.2)}
+.max-toast.leaving{opacity:0;transform:translateX(30px);transition:.3s}
+.max-toast-icon{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:#a855f72e;color:#f2aaff;text-shadow:0 0 10px #d946ef}
+.max-toast-alert{border-color:#fb718588}.max-toast-alert .max-toast-icon{background:#fb71852b;color:#fecdd3}
+.max-toast-success{border-color:#4ade8077}.max-toast-success .max-toast-icon{background:#4ade802b;color:#bbf7d0}
+.max-toast-body{flex:1;min-width:0}
+.max-toast-body small{display:block;font:8px var(--mono);letter-spacing:2px;color:#b99bd6;margin-bottom:4px}
+.max-toast-body strong{display:block;font:600 14px var(--display);margin-bottom:3px}
+.max-toast-body p{margin:0;font-size:12px;line-height:1.5;color:#d7cce6;white-space:pre-line;overflow-wrap:anywhere}
+.max-toast button{flex:none;background:none;border:0;color:#b9a8cf;cursor:pointer;font-size:13px;padding:2px}
+.max-toast button:hover{color:#fff}
+@keyframes toastIn{from{opacity:0;transform:translateY(-12px) scale(.96)}}
+@media(max-width:600px){.max-toasts{top:auto;bottom:16px;right:16px}}
+
+/* Admin: online visitors + notifications */
+.admin-panel .danger-button{background:#fb71851a;border:1px solid #fb718566;color:#fecdd3}
+.admin-panel .danger-button:hover{background:#fb718533}
+.visitor-row .admin-thumb{width:38px;height:38px;font-size:16px;color:#f2aaff}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80;margin-right:6px;vertical-align:middle}
+.notify-form .two{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+@media(max-width:760px){.notify-form .two{grid-template-columns:1fr}}
+.site-privacy{max-width:1240px;width:calc(100% - 64px);margin:0 auto 26px;font:9px/1.6 var(--mono);letter-spacing:.5px;color:#6f6386;text-align:center}

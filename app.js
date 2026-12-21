@@ -172,16 +172,81 @@ window.addEventListener("hashchange", openToolFromHash);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeViewer(); });
 
 // ---------- visitors online ----------
-function initPresence() {
+// Each tab registers its visit on the server (IP and place are read there, never from the browser),
+// then joins the live presence channel with that visit id so the admin can see who is online.
+async function registerVisit() {
+  let id = null;
+  try { id = sessionStorage.getItem("maxpage-visit"); } catch { /* ignore */ }
+  try {
+    let timezone = "";
+    try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { /* ignore */ }
+    const { data, error } = await db.functions.invoke("visit", {
+      body: { visit_id: id, client: { timezone, language: navigator.language || "", screen: `${screen.width}x${screen.height}`, page: location.pathname } },
+    });
+    if (!error && data?.visit_id) {
+      id = data.visit_id;
+      try { sessionStorage.setItem("maxpage-visit", id); } catch { /* ignore */ }
+    }
+  } catch (error) { console.warn("MAX PAGE visit:", error); }
+  return id;
+}
+async function initPresence() {
   const out = $("#onlineCount");
   if (!db) { out.textContent = "—"; return; }
+  const visit = await registerVisit();
   const channel = db.channel("max-page-presence", { config: { presence: { key: crypto.randomUUID() } } });
   channel.on("presence", { event: "sync" }, () => { out.textContent = String(Object.keys(channel.presenceState()).length); });
   channel.subscribe(async (status) => {
-    if (status === "SUBSCRIBED") await channel.track({ online_at: new Date().toISOString() });
+    if (status === "SUBSCRIBED") await channel.track({ online_at: new Date().toISOString(), visit });
     else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { console.warn("Presence unavailable:", status); out.textContent = "—"; }
   });
   window.addEventListener("pagehide", () => db.removeChannel(channel), { once: true });
+}
+
+// ---------- notifications from the admin ----------
+const SEEN_KEY = "maxpage-seen-announcements";
+function seenAnnouncements() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); } catch { return []; } }
+function markSeen(id) {
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seenAnnouncements(), id].slice(-30))); } catch { /* ignore */ }
+}
+function toastStack() {
+  let el = document.querySelector(".max-toasts");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "max-toasts";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function showAnnouncement(a) {
+  if (!a?.id || seenAnnouncements().includes(a.id)) return;
+  markSeen(a.id);
+  const icons = { info: "✦", alert: "⚠", success: "✔" };
+  const t = document.createElement("div");
+  t.className = `max-toast max-toast-${["info", "alert", "success"].includes(a.level) ? a.level : "info"}`;
+  t.innerHTML = '<span class="max-toast-icon" aria-hidden="true"></span><div class="max-toast-body"><small>MENSAJE DE MAX PAGE</small><strong></strong><p></p></div><button type="button" aria-label="Cerrar notificación">✕</button>';
+  t.querySelector(".max-toast-icon").textContent = icons[a.level] || icons.info;
+  t.querySelector("strong").textContent = a.title || "";
+  t.querySelector("p").textContent = a.message || "";
+  const close = () => { t.classList.add("leaving"); setTimeout(() => t.remove(), 300); };
+  t.querySelector("button").onclick = close;
+  const stack = toastStack();
+  stack.prepend(t);
+  while (stack.children.length > 3) stack.lastElementChild.remove();
+  setTimeout(close, 20000);
+}
+function initAnnouncements() {
+  if (!db) return;
+  db.channel("max-page-announcements")
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "announcements" }, (payload) => showAnnouncement(payload.new))
+    .subscribe();
+  // Someone who arrives shortly after a notification still gets it once.
+  db.from("announcements").select("id,title,message,level,created_at")
+    .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString())
+    .order("created_at", { ascending: false }).limit(1)
+    .then(({ data }) => { if (data?.[0]) showAnnouncement(data[0]); });
 }
 
 // ---------- anonymous comments ----------
@@ -301,4 +366,4 @@ function initNinjaStage() {
   }
 }
 
-loadCatalog(); initPresence(); initNinjaStage();
+loadCatalog(); initPresence(); initAnnouncements(); initNinjaStage();

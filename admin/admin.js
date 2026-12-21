@@ -103,7 +103,11 @@
     loadComments();
     loadTools();
     loadSecurity();
+    loadNotifications();
+    ensureVisitorsPanel();
     startPresence();
+    clearInterval(visitorsTimer);
+    visitorsTimer = setInterval(renderVisitors, 30000);
     clearInterval(securityTimer);
     securityTimer = setInterval(loadSecurity, 60000);
   }
@@ -216,7 +220,7 @@
     if (error) { list.textContent = 'No se pudieron cargar las herramientas: ' + readableError(error); return; }
     if (!data?.length) { list.textContent = 'Todavía no hay herramientas.'; return; }
     toolsById = new Map(data.map((t) => [t.id, t]));
-    list.innerHTML = data.map((t) => `<article class="admin-item">${coverHtml(t.image_url)}<div class="grow"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml(t.category || 'Otros')} · ${t.published ? 'Publicada' : 'Oculta'}</small></div><div class="tool-row-actions"><a class="ghost-link" href="${escapeHtml(toolOpenUrl(t))}" target="_blank" rel="noopener">Probar ↗</a><button type="button" data-tool-edit="${escapeHtml(t.id)}">Editar</button><button type="button" data-tool-toggle="${escapeHtml(t.id)}" data-published="${t.published ? '1' : '0'}">${t.published ? 'Ocultar' : 'Publicar'}</button></div></article><div class="tool-editor hidden" data-editor-for="${escapeHtml(t.id)}"></div>`).join('');
+    list.innerHTML = data.map((t) => `<article class="admin-item">${coverHtml(t.image_url)}<div class="grow"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml(t.category || 'Otros')} · ${t.published ? 'Publicada' : 'Oculta'}</small></div><div class="tool-row-actions"><a class="ghost-link" href="${escapeHtml(toolOpenUrl(t))}" target="_blank" rel="noopener">Probar ↗</a><button type="button" data-tool-edit="${escapeHtml(t.id)}">Editar</button><button type="button" data-tool-toggle="${escapeHtml(t.id)}" data-published="${t.published ? '1' : '0'}">${t.published ? 'Ocultar' : 'Publicar'}</button><button type="button" class="danger-button" data-tool-delete="${escapeHtml(t.id)}">Eliminar</button></div></article><div class="tool-editor hidden" data-editor-for="${escapeHtml(t.id)}"></div>`).join('');
     list.querySelectorAll('[data-tool-toggle]').forEach((button) => button.addEventListener('click', async () => {
       const publish = button.dataset.published !== '1';
       button.disabled = true;
@@ -225,6 +229,35 @@
       loadTools();
     }));
     list.querySelectorAll('[data-tool-edit]').forEach((button) => button.addEventListener('click', () => openEditor(button.dataset.toolEdit)));
+    list.querySelectorAll('[data-tool-delete]').forEach((button) => button.addEventListener('click', () => deleteTool(button.dataset.toolDelete, button)));
+  }
+
+  async function deleteTool(id, button) {
+    const tool = toolsById.get(id);
+    if (!tool) return;
+    const inRepo = !storagePathFromUrl(tool.path || '');
+    if (!confirm(`¿Eliminar “${tool.name}” para siempre?\n\nDesaparecerá de la página pública y se borrarán sus archivos subidos (HTML y portada).${inRepo ? '\nSus archivos del repositorio de GitHub se quedan como copia.' : ''}\n\nEsto no se puede deshacer.`)) return;
+    button.disabled = true;
+    try {
+      const { data, error } = await supabase.from('tools').delete().eq('id', id).select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('No se borró: tu cuenta no tiene permiso.');
+      // Remove the tool's uploaded files: every version of its HTML folder and its cover.
+      const files = [];
+      const htmlPath = storagePathFromUrl(tool.path || '');
+      if (htmlPath && htmlPath.includes('/')) {
+        const folder = htmlPath.split('/')[0];
+        const { data: list } = await supabase.storage.from('tools').list(folder, { limit: 100 });
+        (list || []).forEach((o) => files.push(`${folder}/${o.name}`));
+      }
+      const cover = storagePathFromUrl(tool.image_url || '');
+      if (cover) files.push(cover);
+      if (files.length) await supabase.storage.from('tools').remove(files).catch(() => {});
+      say('#toolStatus', `“${tool.name}” eliminada.`, 'success');
+    } catch (error) {
+      alert('No se pudo eliminar: ' + readableError(error));
+    }
+    loadTools();
   }
 
   function openEditor(id) {
@@ -453,6 +486,124 @@
     }));
   }
 
+  // ---------- notifications to everyone online ----------
+  const LEVEL_LABELS = { info: '✦ Información', alert: '⚠ Aviso importante', success: '✔ Buena noticia' };
+  function ensureNotifyPanel() {
+    if ($('#notifyForm')) return;
+    const anchor = $('#adminOnline')?.closest('p');
+    if (!anchor) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<h2 style="margin-top:22px">📣 Enviar notificación</h2>
+      <p class="hint">Aparece al momento a todos los que tienen la página abierta (y a quien entre en los 10 minutos siguientes).</p>
+      <form id="notifyForm" class="notify-form" novalidate>
+        <div class="two"><label>TÍTULO<input name="title" maxlength="80" required placeholder="Nueva herramienta disponible"></label>
+        <label>TIPO<select name="level"><option value="info">${LEVEL_LABELS.info}</option><option value="alert">${LEVEL_LABELS.alert}</option><option value="success">${LEVEL_LABELS.success}</option></select></label></div>
+        <label>MENSAJE<textarea name="message" maxlength="500" rows="3" required placeholder="Escribe lo que quieres que vean…"></textarea></label>
+        <div class="form-actions"><button class="send-button" type="submit">ENVIAR A TODOS ↗</button></div>
+        <p class="hint" id="notifyStatus"></p>
+      </form>
+      <h2 style="margin-top:18px;font-size:15px">Enviadas recientemente</h2><div id="notifyList"><p class="hint">Cargando…</p></div>`;
+    anchor.after(wrap);
+    $('#notifyForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      const f = (n) => form.elements.namedItem(n);
+      const title = f('title').value.trim(), message = f('message').value.trim(), level = f('level').value;
+      if (!title || !message) return say('#notifyStatus', 'Escribe un título y un mensaje.', 'error');
+      const online = presenceChannel ? Object.keys(presenceChannel.presenceState()).length : 0;
+      if (!confirm(`¿Enviar “${title}” a ${online === 1 ? '1 persona conectada' : `${online} personas conectadas`}?`)) return;
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      const { error } = await supabase.from('announcements').insert({ title, message, level });
+      button.disabled = false;
+      if (error) return say('#notifyStatus', 'No se pudo enviar: ' + readableError(error), 'error');
+      form.reset();
+      say('#notifyStatus', `Enviada a ${online === 1 ? '1 persona conectada' : `${online} personas conectadas`}.`, 'success');
+      loadNotifications();
+    });
+  }
+  async function loadNotifications() {
+    ensureNotifyPanel();
+    const list = $('#notifyList');
+    if (!list) return;
+    const { data, error } = await supabase.from('announcements').select('id,created_at,title,message,level')
+      .order('created_at', { ascending: false }).limit(8);
+    if (error) { list.textContent = 'No se pudieron cargar: ' + readableError(error); return; }
+    if (!data?.length) { list.innerHTML = '<p class="hint">Todavía no has enviado ninguna.</p>'; return; }
+    list.innerHTML = data.map((a) => `<article class="admin-item"><div class="grow"><strong>${escapeHtml(a.title)}</strong><p style="margin:4px 0;font-size:11px;white-space:pre-line">${escapeHtml(a.message)}</p><small>${escapeHtml(LEVEL_LABELS[a.level] || a.level)} · ${new Date(a.created_at).toLocaleString()}</small></div><button type="button" data-notify-delete="${Number(a.id)}">Borrar</button></article>`).join('');
+    list.querySelectorAll('[data-notify-delete]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('¿Borrar esta notificación del historial? (Quien ya la vio no se ve afectado.)')) return;
+      const { error: delError } = await supabase.from('announcements').delete().eq('id', Number(b.dataset.notifyDelete));
+      if (delError) alert('No se pudo borrar: ' + readableError(delError)); else loadNotifications();
+    }));
+  }
+
+  // ---------- who is online (below the access attempts) ----------
+  let visitorsTimer = null;
+  function ensureVisitorsPanel() {
+    let list = $('#visitorsList');
+    if (list) return list;
+    const layout = $('#dashboard .admin-layout');
+    if (!layout) return null;
+    ensureSecurityPanel();
+    const panel = document.createElement('div');
+    panel.className = 'admin-panel glass';
+    panel.style.gridColumn = '1 / -1';
+    panel.innerHTML = `<h2><span class="live-dot"></span>Conectados ahora <small id="visitorsCount" class="hint"></small></h2>
+      <p class="hint">Quién tiene la página abierta en este momento: IP, ubicación aproximada según la IP, proveedor, dispositivo y desde cuándo. Se actualiza solo. Los registros de visitas se borran a los 7 días.</p>
+      <div id="visitorsList"><p class="hint">Cargando…</p></div>`;
+    layout.appendChild(panel);
+    return $('#visitorsList');
+  }
+  function timeAgo(date) {
+    const m = Math.max(0, Math.round((Date.now() - date.getTime()) / 60000));
+    if (m < 1) return 'ahora mismo';
+    if (m < 60) return `hace ${m} min`;
+    const h = Math.floor(m / 60);
+    return `hace ${h} h ${m % 60} min`;
+  }
+  function isMobileUa(ua = '') { return /Android|iPhone|iPad|Mobile/i.test(ua); }
+  async function renderVisitors() {
+    const list = ensureVisitorsPanel();
+    if (!list || !presenceChannel) return;
+    const entries = Object.values(presenceChannel.presenceState()).flat();
+    const byVisit = new Map();
+    let unknown = 0;
+    for (const e of entries) {
+      if (typeof e.visit === 'string' && /^[0-9a-f-]{36}$/i.test(e.visit)) {
+        const cur = byVisit.get(e.visit) || { tabs: 0, since: e.online_at };
+        cur.tabs += 1;
+        if (e.online_at && (!cur.since || e.online_at < cur.since)) cur.since = e.online_at;
+        byVisit.set(e.visit, cur);
+      } else unknown += 1;
+    }
+    const count = $('#visitorsCount');
+    if (count) count.textContent = `· ${entries.length} ${entries.length === 1 ? 'pestaña abierta' : 'pestañas abiertas'}`;
+    if (!entries.length) { list.innerHTML = '<p class="hint">Ahora mismo no hay nadie en la página pública.</p>'; return; }
+    let rows = [];
+    if (byVisit.size) {
+      const { data, error } = await supabase.from('visits')
+        .select('id,created_at,ip,country,region,city,isp,user_agent,language,timezone,screen,page')
+        .in('id', [...byVisit.keys()].slice(0, 200));
+      if (error) { list.textContent = 'No se pudieron cargar los conectados: ' + readableError(error); return; }
+      rows = (data || []).sort((a, b) => (byVisit.get(a.id).since || '').localeCompare(byVisit.get(b.id).since || ''));
+      unknown += byVisit.size - rows.length;
+    }
+    list.innerHTML = rows.map((v) => {
+      const live = byVisit.get(v.id);
+      const since = live.since ? new Date(live.since) : new Date(v.created_at);
+      const place = [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Ubicación desconocida';
+      const extra = [v.language && `Idioma: ${escapeHtml(v.language)}`, v.timezone && `Zona horaria: ${escapeHtml(v.timezone)}`, v.screen && `Pantalla: ${escapeHtml(v.screen)}`, live.tabs > 1 && `${live.tabs} pestañas`].filter(Boolean).join(' · ');
+      return `<article class="admin-item visitor-row"><div class="admin-thumb" aria-hidden="true">${isMobileUa(v.user_agent || '') ? '📱' : '💻'}</div><div class="grow">
+        <strong>${escapeHtml(describeDevice(v.user_agent || ''))} · conectado ${timeAgo(since)}</strong>
+        <p style="margin:4px 0;font-size:11px">IP: <b>${escapeHtml(v.ip || 'desconocida')}</b> · ${escapeHtml(place)}${v.isp ? ` · ${escapeHtml(v.isp)}` : ''}</p>
+        <small title="${escapeHtml(v.user_agent || '')}">Desde las ${since.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${extra ? ' · ' + extra : ''}</small>
+      </div></article>`;
+    }).join('') + (unknown ? `<p class="hint">${unknown === 1 ? '1 conexión' : `${unknown} conexiones`} sin datos todavía (se están registrando o usan una versión antigua de la página).</p>` : '');
+  }
+  let renderVisitorsSoon = null;
+  function scheduleVisitors() { clearTimeout(renderVisitorsSoon); renderVisitorsSoon = setTimeout(renderVisitors, 700); }
+
   // ---------- visitors online (same channel as the public page; the admin is not counted) ----------
   function startPresence() {
     if (!supabase || presenceChannel) return;
@@ -460,6 +611,7 @@
     presenceChannel.on('presence', { event: 'sync' }, () => {
       const output = $('#adminOnline');
       if (output) output.textContent = String(Object.keys(presenceChannel.presenceState()).length);
+      scheduleVisitors();
     }).subscribe((state) => {
       if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
         const output = $('#adminOnline');
@@ -524,6 +676,7 @@
 
   $('#logoutBtn')?.addEventListener('click', async () => {
     clearInterval(securityTimer);
+    clearInterval(visitorsTimer);
     if (presenceChannel) { await supabase.removeChannel(presenceChannel); presenceChannel = null; }
     await supabase.auth.signOut();
     showLogin('Sesión cerrada.', 'info');
