@@ -64,15 +64,33 @@ function renderTools() {
   $("#toolGrid").innerHTML = list.map((t) => {
     const image = safeUrl(t.image_url || t.image || "");
     const icon = t.icon || categoryIcons[t.category] || "✦";
-    return `<article class="tool-card" style="--glow:${esc(/^#[0-9a-f]{3,8}$/i.test(t.color || "") ? t.color : "#a855f7")}"><div class="tool-visual">${image ? `<img src="${esc(image)}" alt="Vista previa de ${esc(t.name)}" loading="lazy" onerror="this.remove()">` : ""}<span class="visual-fallback">${esc(icon)}</span></div><div class="tool-content"><div class="tool-heading"><h3>${esc(t.name)}</h3><span class="tool-tag">${esc(t.category || "TOOL")}</span></div><p class="tool-description">${esc(t.description || "Herramienta digital")}</p><div class="tool-bottom"><span class="tool-meta">MAX TOOL / ${esc(String(t.id).slice(0, 12).toUpperCase())}</span><div><button class="favorite ${fav.includes(t.id) ? "active" : ""}" data-fav="${esc(t.id)}" aria-label="Añadir a favoritos">${fav.includes(t.id) ? "★" : "☆"}</button> <a class="open-link" href="${esc(toolHref(t))}">ABRIR TOOL <span>↗</span></a></div></div></div></article>`;
+    return `<article class="tool-card" style="--glow:${esc(/^#[0-9a-f]{3,8}$/i.test(t.color || "") ? t.color : "#a855f7")}"><div class="tool-visual">${image ? (isVideoUrl(image)
+      ? `<video src="${esc(image)}#t=0.1" muted loop playsinline preload="metadata" aria-label="Vista previa de ${esc(t.name)}" data-card-video onerror="this.remove()"></video>`
+      : `<img src="${esc(image)}" alt="Vista previa de ${esc(t.name)}" loading="lazy" onerror="this.remove()">`) : ""}<span class="visual-fallback">${esc(icon)}</span></div><div class="tool-content"><div class="tool-heading"><h3>${esc(t.name)}</h3><span class="tool-tag">${esc(t.category || "TOOL")}</span></div><p class="tool-description">${esc(t.description || "Herramienta digital")}</p><div class="tool-bottom"><span class="tool-meta">MAX TOOL / ${esc(String(t.id).slice(0, 12).toUpperCase())}</span><div><button class="favorite ${fav.includes(t.id) ? "active" : ""}" data-fav="${esc(t.id)}" aria-label="Añadir a favoritos">${fav.includes(t.id) ? "★" : "☆"}</button> <a class="open-link" href="${esc(toolHref(t))}">ABRIR TOOL <span>↗</span></a></div></div></div></article>`;
   }).join("");
   $("#emptyState").classList.toggle("hidden", list.length > 0);
+  watchCardVideos();
   document.querySelectorAll("[data-fav]").forEach((b) => b.onclick = () => {
     let a = readFavorites();
     a = a.includes(b.dataset.fav) ? a.filter((x) => x !== b.dataset.fav) : [...a, b.dataset.fav];
     localStorage.setItem("maxpage-favorites", JSON.stringify(a));
     renderTools();
   });
+}
+
+function isVideoUrl(url = "") { return /\.(mp4|webm)([?#]|$)/i.test(url); }
+// Video covers play only while visible on screen, and never when the visitor prefers reduced motion.
+const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+let cardVideoObserver = null;
+function watchCardVideos() {
+  cardVideoObserver?.disconnect();
+  const videos = document.querySelectorAll("[data-card-video]");
+  if (!videos.length || reduceMotion?.matches) return;
+  if (!("IntersectionObserver" in window)) { videos.forEach((v) => v.play().catch(() => {})); return; }
+  cardVideoObserver = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) e.target.play().catch(() => {}); else e.target.pause();
+  }), { threshold: 0.25 });
+  videos.forEach((v) => cardVideoObserver.observe(v));
 }
 
 function fillCommentTools() {

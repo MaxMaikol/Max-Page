@@ -4,7 +4,6 @@
   const $ = (s) => document.querySelector(s);
   const TRAP_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
   const MAX_HTML_BYTES = 2 * 1024 * 1024;
-  const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
   const FAIL_LABELS = {
     wrong_password: '🔑 Contraseña incorrecta',
     blocked: '⛔ Intento estando bloqueado (enviado a la trampa)',
@@ -126,30 +125,78 @@
     }));
   }
 
-  // ---------- tools: publish, hide/show ----------
+  // ---------- tools: publish, edit, hide/show ----------
+  const COVER_TYPES = /^(image\/(png|jpe?g|gif|webp|avif|svg\+xml)|video\/(mp4|webm))$/;
+  const MAX_COVER_IMAGE = 5 * 1024 * 1024;   // images and animated GIFs
+  const MAX_COVER_VIDEO = 15 * 1024 * 1024;  // MP4 / WebM
+  const STORAGE_MARK = '/storage/v1/object/public/tools/';
+  let toolsById = new Map();
+
   function slugify(name) {
     const base = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'tool';
     return `${base}-${Date.now().toString(36)}`;
   }
+  function checkCover(file) {
+    if (!file) return '';
+    if (!COVER_TYPES.test(file.type)) return 'La portada debe ser una imagen (PNG, JPG, WebP, SVG), un GIF animado o un vídeo MP4/WebM.';
+    const isVideo = file.type.startsWith('video/');
+    const max = isVideo ? MAX_COVER_VIDEO : MAX_COVER_IMAGE;
+    if (file.size > max) return `La portada supera ${max / 1024 / 1024} MB (${isVideo ? 'vídeo' : 'imagen'}).`;
+    return '';
+  }
+  function isVideoUrl(url = '') { return /\.(mp4|webm)([?#]|$)/i.test(url); }
+  // Covers can be https URLs (Supabase Storage) or paths relative to the site root (repo assets).
+  function adminMediaUrl(url = '') {
+    const u = String(url || '').trim();
+    if (!u) return '';
+    if (/^https:\/\//i.test(u)) return u;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('//')) return '';
+    return '../' + u.replace(/^\/+/, '');
+  }
+  function coverHtml(url, big = false) {
+    const src = adminMediaUrl(url);
+    const inner = !src ? 'Sin portada'
+      : isVideoUrl(src) ? `<video src="${escapeHtml(src)}" muted loop autoplay playsinline preload="metadata"></video>`
+      : `<img src="${escapeHtml(src)}" alt="" loading="lazy">`;
+    return `<div class="admin-thumb${big ? ' big' : ''}">${inner}</div>`;
+  }
+  function storagePathFromUrl(url = '') {
+    const i = url.indexOf(STORAGE_MARK);
+    if (i < 0 || !url.startsWith(config.supabaseUrl)) return null;
+    return decodeURIComponent(url.slice(i + STORAGE_MARK.length).split(/[?#]/)[0]);
+  }
+  async function uploadCover(file, slug) {
+    const path = `covers/${slug}-${Date.now().toString(36)}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-60)}`;
+    const { error } = await supabase.storage.from('tools').upload(path, file, { contentType: file.type, upsert: false });
+    if (error) throw error;
+    return { path, url: supabase.storage.from('tools').getPublicUrl(path).data.publicUrl };
+  }
+  function categoryOptions(current) {
+    const cats = [...document.querySelectorAll('#toolCategory option')].map((o) => o.value || o.textContent);
+    if (current && !cats.includes(current)) cats.push(current);
+    return cats.map((c) => `<option${c === current ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('');
+  }
+
   function ensureToolsList() {
     let list = $('#toolsList');
     if (list) return list;
     const form = $('#toolForm');
     if (!form) return null;
     const wrap = document.createElement('div');
-    wrap.innerHTML = '<h2 style="margin-top:28px">Herramientas</h2><p class="hint">Ocultar retira una herramienta de la página pública sin borrarla.</p><div id="toolsList"><p class="hint">Cargando…</p></div>';
+    wrap.innerHTML = '<h2 style="margin-top:28px">Herramientas</h2><p class="hint">Editar cambia nombre, descripción, categoría y portada (imagen, GIF o vídeo). Ocultar la retira de la página pública sin borrarla.</p><div id="toolsList"><p class="hint">Cargando…</p></div>';
     form.after(wrap);
     return $('#toolsList');
   }
   async function loadTools() {
     const list = ensureToolsList();
     if (!list) return;
-    const { data, error } = await supabase.from('tools').select('id,name,category,published,created_at')
+    const { data, error } = await supabase.from('tools').select('id,name,description,category,image_url,published,created_at')
       .order('sort_order').order('created_at');
     if (error) { list.textContent = 'No se pudieron cargar las herramientas: ' + readableError(error); return; }
     if (!data?.length) { list.textContent = 'Todavía no hay herramientas.'; return; }
-    list.innerHTML = data.map((t) => `<article class="admin-item"><div class="grow"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml(t.category || 'Otros')} · ${t.published ? 'Publicada' : 'Oculta'}</small></div><button type="button" data-tool-toggle="${escapeHtml(t.id)}" data-published="${t.published ? '1' : '0'}">${t.published ? 'Ocultar' : 'Publicar'}</button></article>`).join('');
+    toolsById = new Map(data.map((t) => [t.id, t]));
+    list.innerHTML = data.map((t) => `<article class="admin-item">${coverHtml(t.image_url)}<div class="grow"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml(t.category || 'Otros')} · ${t.published ? 'Publicada' : 'Oculta'}</small></div><div class="tool-row-actions"><button type="button" data-tool-edit="${escapeHtml(t.id)}">Editar</button><button type="button" data-tool-toggle="${escapeHtml(t.id)}" data-published="${t.published ? '1' : '0'}">${t.published ? 'Ocultar' : 'Publicar'}</button></div></article><div class="tool-editor hidden" data-editor-for="${escapeHtml(t.id)}"></div>`).join('');
     list.querySelectorAll('[data-tool-toggle]').forEach((button) => button.addEventListener('click', async () => {
       const publish = button.dataset.published !== '1';
       button.disabled = true;
@@ -157,7 +204,99 @@
       if (updateError) alert('No se pudo cambiar: ' + readableError(updateError));
       loadTools();
     }));
+    list.querySelectorAll('[data-tool-edit]').forEach((button) => button.addEventListener('click', () => openEditor(button.dataset.toolEdit)));
   }
+
+  function openEditor(id) {
+    const tool = toolsById.get(id);
+    const box = [...document.querySelectorAll('[data-editor-for]')].find((el) => el.dataset.editorFor === id);
+    if (!tool || !box) return;
+    if (!box.classList.contains('hidden')) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    document.querySelectorAll('[data-editor-for]').forEach((el) => { el.classList.add('hidden'); el.innerHTML = ''; });
+    box.innerHTML = `<form class="tool-edit-form" novalidate>
+      <label>NOMBRE<input name="name" maxlength="80" required value="${escapeHtml(tool.name)}"></label>
+      <label>DESCRIPCIÓN<textarea name="description" maxlength="220" rows="3" required>${escapeHtml(tool.description || '')}</textarea></label>
+      <label>CATEGORÍA<select name="category">${categoryOptions(tool.category || 'Otros')}</select></label>
+      <label>PORTADA ACTUAL</label>${coverHtml(tool.image_url, true)}
+      <label>NUEVA PORTADA: IMAGEN, GIF O VÍDEO (MÁX. 5 MB IMAGEN · 15 MB VÍDEO)<input name="cover" type="file" accept="image/*,video/mp4,video/webm"></label>
+      <div data-cover-preview></div>
+      ${tool.image_url ? '<label class="check"><input name="removeCover" type="checkbox"> QUITAR PORTADA (VOLVER AL ICONO)</label>' : ''}
+      <div class="form-actions"><button class="send-button" type="submit">GUARDAR CAMBIOS ↗</button><button class="ghost-button" type="button" data-cancel>CANCELAR</button></div>
+      <p class="hint" data-edit-status></p>
+    </form>`;
+    box.classList.remove('hidden');
+    const form = box.querySelector('form');
+    const field = (n) => form.elements.namedItem(n);
+    const statusEl = form.querySelector('[data-edit-status]');
+    const setStatus = (msg, kind = 'info') => { statusEl.textContent = msg; statusEl.style.color = kind === 'error' ? '#ff8b9a' : kind === 'success' ? '#9df5c5' : ''; };
+    let previewUrl = null;
+
+    field('cover').addEventListener('change', () => {
+      const file = field('cover').files[0];
+      const preview = form.querySelector('[data-cover-preview]');
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = null; preview.innerHTML = '';
+      if (!file) return;
+      const problem = checkCover(file);
+      if (problem) { setStatus(problem, 'error'); field('cover').value = ''; return; }
+      setStatus('');
+      previewUrl = URL.createObjectURL(file);
+      preview.innerHTML = `<label>VISTA PREVIA</label><div class="admin-thumb big">${file.type.startsWith('video/')
+        ? `<video src="${previewUrl}" muted loop autoplay playsinline></video>` : `<img src="${previewUrl}" alt="">`}</div>`;
+      if (field('removeCover')) field('removeCover').checked = false;
+    });
+    form.querySelector('[data-cancel]').addEventListener('click', () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      box.classList.add('hidden'); box.innerHTML = '';
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const name = field('name').value.trim();
+      const description = field('description').value.trim();
+      const category = field('category').value;
+      const file = field('cover').files[0];
+      const removeCover = Boolean(field('removeCover')?.checked) && !file;
+      if (name.length < 2 || name.length > 80) return setStatus('El nombre debe tener entre 2 y 80 caracteres.', 'error');
+      if (description.length < 5 || description.length > 220) return setStatus('La descripción debe tener entre 5 y 220 caracteres.', 'error');
+      const problem = checkCover(file);
+      if (problem) return setStatus(problem, 'error');
+
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      let uploaded = null;
+      try {
+        let imageUrl = tool.image_url;
+        if (file) {
+          setStatus(file.type.startsWith('video/') ? 'Subiendo vídeo…' : 'Subiendo portada…');
+          uploaded = await uploadCover(file, id);
+          imageUrl = uploaded.url;
+        } else if (removeCover) {
+          imageUrl = null;
+        }
+        setStatus('Guardando cambios…');
+        const { data, error } = await supabase.from('tools')
+          .update({ name, description, category, image_url: imageUrl }).eq('id', id).select('id');
+        if (error) throw error;
+        if (!data?.length) throw new Error('No se guardó: tu cuenta no tiene permiso para editar esta herramienta.');
+
+        // Remove the previous cover from Storage when it was replaced or removed (repo assets are left alone).
+        const oldPath = imageUrl !== tool.image_url ? storagePathFromUrl(tool.image_url || '') : null;
+        if (oldPath) await supabase.storage.from('tools').remove([oldPath]).catch(() => {});
+
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        say('#toolStatus', `“${name}” actualizada.`, 'success');
+        loadTools();
+      } catch (error) {
+        console.error(error);
+        if (uploaded) await supabase.storage.from('tools').remove([uploaded.path]).catch(() => {});
+        setStatus('Error al guardar: ' + readableError(error), 'error');
+        button.disabled = false;
+      }
+    });
+    field('name').focus();
+  }
+
   $('#toolForm')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = $('#toolName')?.value.trim() || '';
@@ -172,7 +311,8 @@
     if (!html) return say('#toolStatus', 'Elige el archivo HTML de la herramienta.', 'error');
     if (!/\.html?$/i.test(html.name)) return say('#toolStatus', 'El archivo principal debe ser .html.', 'error');
     if (html.size > MAX_HTML_BYTES) return say('#toolStatus', 'El HTML supera 2 MB.', 'error');
-    if (image && (!image.type.startsWith('image/') || image.size > MAX_IMAGE_BYTES)) return say('#toolStatus', 'La portada debe ser una imagen de 2 MB como máximo.', 'error');
+    const coverProblem = checkCover(image);
+    if (coverProblem) return say('#toolStatus', coverProblem, 'error');
 
     const slug = slugify(name);
     const uploaded = [];
@@ -187,11 +327,9 @@
 
       let imageUrl = null;
       if (image) {
-        const imagePath = `covers/${slug}-${image.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`;
-        ({ error } = await supabase.storage.from('tools').upload(imagePath, image, { contentType: image.type, upsert: false }));
-        if (error) throw error;
-        uploaded.push(imagePath);
-        imageUrl = supabase.storage.from('tools').getPublicUrl(imagePath).data.publicUrl;
+        const cover = await uploadCover(image, slug);
+        uploaded.push(cover.path);
+        imageUrl = cover.url;
       }
 
       ({ error } = await supabase.from('tools').insert({ id: slug, name, description, category, path: htmlUrl, image_url: imageUrl, published: true }));
@@ -284,6 +422,16 @@
       }
     });
   }
+
+  // ---------- background video ----------
+  (() => {
+    const bg = document.querySelector('.admin-bg-video');
+    if (!bg) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const apply = () => { if (reduce?.matches) bg.pause(); else bg.play().catch(() => {}); };
+    apply();
+    reduce?.addEventListener?.('change', apply);
+  })();
 
   // ---------- start ----------
   if (!window.supabase?.createClient) {
