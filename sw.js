@@ -2,7 +2,7 @@
 // Network first for everything, so GitHub updates always arrive; the cache is only an offline fallback.
 // The admin area is never cached or intercepted.
 // Increase this version whenever the cache strategy changes.
-const CACHE = "max-page-v4";
+const CACHE = "max-page-v5";
 const CORE = [
   "./",
   "./index.html",

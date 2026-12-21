@@ -182,4 +182,96 @@ $("#commentForm").addEventListener("submit", async (e) => {
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPrompt = e; $("#installBtn").classList.remove("hidden"); });
 $("#installBtn").onclick = async () => { if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $("#installBtn").classList.add("hidden"); } };
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(console.warn));
-loadCatalog(); initPresence();
+
+// ---------- hero: ninja particles (synced with the sprite's power-up frames) + pointer tilt ----------
+function initNinjaStage() {
+  const stage = document.querySelector(".ninja-stage");
+  const canvas = stage?.querySelector(".ninja-particles");
+  if (!stage || !canvas?.getContext) return;
+  if (reduceMotion?.matches) return;
+  const ctx = canvas.getContext("2d");
+  const sprite = stage.querySelector(".ninja-sprite");
+  const COLORS = ["#f2aaff", "#c084fc", "#e879f9", "#a855f7", "#fbe8ff"];
+  const COUNT = window.innerWidth < 700 ? 34 : 64;
+  let w = 0, h = 0, parts = [], raf = 0, last = 0, onScreen = true;
+
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = r.width; h = r.height;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function spawn(p, anywhere) {
+    p.kind = Math.random() < 0.3 ? "shard" : "ember";
+    p.x = w * (0.18 + Math.random() * 0.64);
+    p.y = anywhere ? Math.random() * h : h * (0.7 + Math.random() * 0.3);
+    p.vx = (Math.random() - 0.5) * 0.3;
+    p.vy = -(0.25 + Math.random() * 0.75);
+    p.r = p.kind === "shard" ? 2 + Math.random() * 3 : 0.8 + Math.random() * 1.8;
+    p.life = 0; p.max = 240 + Math.random() * 320;
+    p.c = COLORS[(Math.random() * COLORS.length) | 0];
+    p.sway = Math.random() * 6.283;
+    return p;
+  }
+  // 0..1 position in the sprite loop; frames 13-18 (≈0.5-0.75) are the power-up
+  function phase() {
+    try { const a = sprite.getAnimations().find((x) => x.animationName === "ninjaFrames"); const d = a.effect.getTiming().duration; return ((a.currentTime || 0) % d) / d; } catch { return 0; }
+  }
+  function draw(t) {
+    raf = requestAnimationFrame(draw);
+    const dt = Math.min(2.5, last ? (t - last) / 16.67 : 1); last = t;
+    const ph = phase();
+    const power = ph > 0.5 && ph < 0.76 ? 1 : 0;
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of parts) {
+      p.life += dt; p.sway += 0.02 * dt;
+      p.x += (p.vx + Math.sin(p.sway) * 0.25) * dt;
+      p.y += p.vy * dt * (1 + power * 1.4);
+      const k = p.life / p.max;
+      const a = (k < 0.15 ? k / 0.15 : k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1) * (0.75 + power * 0.25);
+      ctx.globalAlpha = a;
+      if (p.kind === "shard") {
+        // square "pixel" shards to match the pixel-art sprite
+        const s = Math.round(p.r);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), s, s);
+      } else {
+        const rr = p.r * (4 + power * 2);
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+        g.addColorStop(0, p.c); g.addColorStop(1, "rgba(168,85,247,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 6.283); ctx.fill();
+      }
+      if (p.life >= p.max || p.y < -12) spawn(p, false);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  }
+  function start() { if (!raf && onScreen && !document.hidden) { last = 0; raf = requestAnimationFrame(draw); } }
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+
+  resize();
+  parts = Array.from({ length: COUNT }, () => spawn({}, true));
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; onScreen ? start() : stop(); }).observe(stage);
+  }
+  start();
+
+  // gentle 3D tilt toward the pointer (mouse / pen only)
+  const tilt = stage.querySelector(".ninja-tilt");
+  const hero = stage.closest(".hero") || stage;
+  if (tilt && window.matchMedia?.("(pointer: fine)").matches) {
+    hero.addEventListener("pointermove", (e) => {
+      const r = stage.getBoundingClientRect();
+      const x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2)));
+      const y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2)));
+      tilt.style.setProperty("--tilt-y", `${(x * 7).toFixed(2)}deg`);
+      tilt.style.setProperty("--tilt-x", `${(-y * 5).toFixed(2)}deg`);
+    });
+    hero.addEventListener("pointerleave", () => { tilt.style.setProperty("--tilt-y", "0deg"); tilt.style.setProperty("--tilt-x", "0deg"); });
+  }
+}
+
+loadCatalog(); initPresence(); initNinjaStage();

@@ -22,3 +22,25 @@
 .admin-panel .form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
 .admin-panel .ghost-button{background:#ffffff0b;border:1px solid #ffffff1c;color:#e7d4f5;padding:11px 15px;border-radius:4px;font:9px var(--mono);letter-spacing:1px;cursor:pointer}
 .tool-row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+
+/* ===== Hero: animated pixel-art ninja (24-frame sprite sheet) ===== */
+.ninja-stage{--ninja-cycle:3.2s;overflow:visible}
+.ninja-particles{position:absolute;inset:-40px -20px 0;width:calc(100% + 40px);height:calc(100% + 40px);pointer-events:none;z-index:0}
+.ninja-aura{position:absolute;left:50%;top:50%;width:min(50vw,640px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;z-index:0;
+  background:radial-gradient(circle,#c04dff70 0,#8b22ed4d 30%,#e21bc022 50%,transparent 68%);filter:blur(14px);
+  animation:ninjaAura var(--ninja-cycle) linear infinite}
+.ninja-halo{position:absolute;left:50%;top:44%;width:min(34vw,420px);aspect-ratio:1;transform:translate(-50%,-50%);z-index:0}
+.ninja-halo span{position:absolute;inset:0;border-radius:50%;border:1px dashed #d58bff55;box-shadow:0 0 18px #a855f722,inset 0 0 18px #a855f722;animation:spin 38s linear infinite}
+.ninja-halo span:nth-child(2){inset:9%;border:1px solid #f23bd133;border-top-color:#f8a6ff;border-right-color:transparent;animation-duration:12s;animation-direction:reverse}
+.ninja-halo span:nth-child(3){inset:-10%;border:1px solid #a855f71f;border-left-color:#c084fc99;animation-duration:24s}
+.ninja-tilt{position:relative;z-index:1;filter:drop-shadow(0 0 14px #b14dffaa) drop-shadow(0 0 42px #7c1fd866);transform:perspective(900px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));transition:transform .25s ease-out}
+.ninja-sprite{width:min(42vw,560px);aspect-ratio:359/318;background:url("assets/hero/ninja-sheet.webp") 0 0/2400% 100% no-repeat;
+  -webkit-mask-image:linear-gradient(to bottom,#000 70%,transparent 99%);mask-image:linear-gradient(to bottom,#000 70%,transparent 99%);
+  animation:ninjaFrames var(--ninja-cycle) steps(24,jump-none) infinite,ninjaBreath 4.6s ease-in-out infinite}
+.ninja-stage .art-caption{z-index:3}
+@keyframes ninjaFrames{from{background-position:0 0}to{background-position:100% 0}}
+@keyframes ninjaBreath{50%{transform:translateY(-7px)}}
+/* frames 13-18 are the eye-glow / power-up part of the loop: the aura flares with them */
+@keyframes ninjaAura{0%,45%{opacity:.75;transform:translate(-50%,-50%) scale(1)}58%,72%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}85%,100%{opacity:.75;transform:translate(-50%,-50%) scale(1)}}
+@media(max-width:960px){.ninja-stage{height:auto;padding:46px 0 34px}.ninja-sprite{width:min(80vw,430px)}.ninja-aura{width:min(100vw,520px)}.ninja-halo{width:min(74vw,360px)}}
+@media(prefers-reduced-motion:reduce){.ninja-sprite{animation:none!important;background-image:url("assets/hero/ninja-still.webp");background-size:100% 100%}.ninja-aura,.ninja-halo span{animation:none!important}}
