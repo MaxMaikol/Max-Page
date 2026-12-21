@@ -70,11 +70,16 @@ function renderTools() {
   }).join("");
   $("#emptyState").classList.toggle("hidden", list.length > 0);
   watchCardVideos();
-  document.querySelectorAll("[data-fav]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-fav]").forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const id = b.dataset.fav, r = b.getBoundingClientRect();
     let a = readFavorites();
-    a = a.includes(b.dataset.fav) ? a.filter((x) => x !== b.dataset.fav) : [...a, b.dataset.fav];
+    const adding = !a.includes(id);
+    a = adding ? [...a, id] : a.filter((x) => x !== id);
     localStorage.setItem("maxpage-favorites", JSON.stringify(a));
+    if (adding) window.maxBurst?.(r.left + r.width / 2, r.top + r.height / 2, { count: 18, power: .8, stars: true, ring: 30 });
     renderTools();
+    document.querySelector(`[data-fav="${CSS.escape(id)}"]`)?.classList.add(adding ? "pop" : "unpop");
   });
 }
 
@@ -366,4 +371,116 @@ function initNinjaStage() {
   }
 }
 
-loadCatalog(); initPresence(); initAnnouncements(); initNinjaStage();
+// ---------- click effects: sparks on every click + "Katana Warp" when a tool opens ----------
+function initClickFx() {
+  if (reduceMotion?.matches) return;
+  const cv = document.createElement("canvas");
+  cv.className = "fx-canvas"; cv.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cv);
+  const g = cv.getContext("2d");
+  const COLORS = ["#f2aaff", "#c084fc", "#e879f9", "#a855f7", "#fbe8ff"];
+  const parts = [], rings = [];
+  let W = 0, H = 0, raf = 0;
+  function size() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  size(); window.addEventListener("resize", size);
+  function star(x, y, r) {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .4 : r; g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
+    g.closePath(); g.fill();
+  }
+  function step() {
+    g.clearRect(0, 0, W, H);
+    g.globalCompositeOperation = "lighter";
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i]; r.life++;
+      const k = r.life / r.dur, e = 1 - Math.pow(1 - k, 3);
+      if (k >= 1) { rings.splice(i, 1); continue; }
+      g.globalAlpha = (1 - k) * .9; g.strokeStyle = "#e9c6ff"; g.lineWidth = 2.5 * (1 - k) + .5;
+      g.beginPath(); g.arc(r.x, r.y, 4 + r.max * e, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = (1 - k) * .45; g.strokeStyle = "#e879f9"; g.lineWidth = 1;
+      g.beginPath(); g.arc(r.x, r.y, 2 + r.max * .6 * e, 0, Math.PI * 2); g.stroke();
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]; p.life++;
+      if (p.life >= p.max) { parts.splice(i, 1); continue; }
+      p.vx *= .93; p.vy = p.vy * .93 + .12; p.x += p.vx; p.y += p.vy;
+      const a = 1 - p.life / p.max;
+      g.globalAlpha = a; g.fillStyle = p.c;
+      if (p.kind === "star") star(p.x, p.y, p.size * (0.6 + a * .6));
+      else if (p.kind === "shard") { const s = Math.max(1, Math.round(p.size)); g.fillRect(Math.round(p.x), Math.round(p.y), s, s); }
+      else { const rr = p.size * 3; const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr); gr.addColorStop(0, p.c); gr.addColorStop(1, "rgba(168,85,247,0)"); g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, rr, 0, Math.PI * 2); g.fill(); }
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+    raf = parts.length || rings.length ? requestAnimationFrame(step) : 0;
+  }
+  window.maxBurst = (x, y, o = {}) => {
+    const n = o.count || 16, pw = o.power || 1;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (1.8 + Math.random() * 4.5) * pw;
+      parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.2 * pw, life: 0, max: 26 + Math.random() * 26,
+        size: (o.stars ? 4 : 1.5) + Math.random() * (o.stars ? 3 : 2.5), c: COLORS[(Math.random() * COLORS.length) | 0],
+        kind: o.stars ? (Math.random() < .7 ? "star" : "ember") : (Math.random() < .55 ? "shard" : "ember") });
+    }
+    rings.push({ x, y, max: (o.ring || 42) * pw, life: 0, dur: 24 });
+    if (!raf) raf = requestAnimationFrame(step);
+  };
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const el = e.target.closest("a, button, summary, label, .category-chip, .tool-card, [role=button]");
+    if (!el || el.closest("[data-fav]")) return;
+    window.maxBurst(e.clientX, e.clientY, { count: el.closest(".tool-card") ? 22 : 14, power: el.closest(".tool-card") ? 1.15 : 1 });
+  }, { passive: true });
+}
+
+let launching = false;
+function launchTool(card, link, e) {
+  const href = link.getAttribute("href") || "";
+  if (!href || href === "#" || launching) return;
+  const inViewer = href.startsWith("#tool=");
+  const go = () => { if (inViewer) location.hash = href.slice(1); else location.assign(link.href); };
+  if (reduceMotion?.matches) { go(); return; }
+  launching = true;
+  const r = card.getBoundingClientRect();
+  const fromPointer = e && e.detail > 0 && e.clientX;
+  const x = fromPointer ? e.clientX : r.left + r.width / 2, y = fromPointer ? e.clientY : r.top + r.height / 2;
+  window.maxBurst?.(x, y, { count: 42, power: 1.7, ring: 70 });
+  card.classList.add("launching");
+  const ov = document.createElement("div");
+  ov.className = "warp"; ov.setAttribute("aria-hidden", "true");
+  ov.style.setProperty("--x", `${x}px`); ov.style.setProperty("--y", `${y}px`);
+  ov.innerHTML = '<div class="warp-portal"><div class="warp-rays"></div><div class="warp-ring"></div><div class="warp-ring r2"></div><div class="warp-core"><span class="warp-icon"></span><strong class="warp-name"></strong><small>ABRIENDO HERRAMIENTA</small><i class="warp-bar"></i></div></div><span class="warp-slash s1"></span><span class="warp-slash s2"></span><span class="warp-flash"></span>';
+  ov.querySelector(".warp-icon").textContent = card.querySelector(".visual-fallback")?.textContent || "✦";
+  const name = card.querySelector("h3")?.textContent || "";
+  ov.querySelector(".warp-name").textContent = name; ov.querySelector(".warp-name").dataset.text = name;
+  document.body.appendChild(ov);
+  const status = document.getElementById("warpStatus");
+  if (status) status.textContent = `Abriendo ${name}`;
+  const finish = () => { ov.remove(); card.classList.remove("launching"); launching = false; };
+  setTimeout(() => {
+    go();
+    if (inViewer) setTimeout(() => { ov.classList.add("warp-out"); setTimeout(finish, 480); }, 200);
+    else setTimeout(finish, 5000); // safety net if the browser stays on this page
+  }, 850);
+}
+// Coming back with the browser's Back button: clear any leftover warp.
+window.addEventListener("pageshow", () => {
+  document.querySelectorAll(".warp").forEach((n) => n.remove());
+  document.querySelectorAll(".tool-card.launching").forEach((c) => c.classList.remove("launching"));
+  launching = false;
+});
+// The whole card opens its tool (the star and modified clicks keep their normal behaviour).
+document.getElementById("toolGrid").addEventListener("click", (e) => {
+  if (e.target.closest("[data-fav]")) return;
+  const card = e.target.closest(".tool-card"), link = card?.querySelector(".open-link");
+  if (!card || !link) return;
+  const onLink = e.target.closest(".open-link");
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { if (!onLink) window.open(link.href, "_blank", "noopener"); return; }
+  e.preventDefault();
+  launchTool(card, link, e);
+});
+
+loadCatalog(); initPresence(); initAnnouncements(); initNinjaStage(); initClickFx();

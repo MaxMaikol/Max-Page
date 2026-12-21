@@ -73,3 +73,51 @@
 .notify-form .two{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 @media(max-width:760px){.notify-form .two{grid-template-columns:1fr}}
 .site-privacy{max-width:1240px;width:calc(100% - 64px);margin:0 auto 26px;font:9px/1.6 var(--mono);letter-spacing:.5px;color:#6f6386;text-align:center}
+
+/* ===== Click effects ===== */
+.fx-canvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:10001}
+.sr-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tool-card{cursor:pointer}
+.tool-card:active{transform:translateY(-4px) scale(.985);transition-duration:.08s}
+.tool-card.launching{animation:cardLaunch .55s cubic-bezier(.2,.9,.3,1.3) both;border-color:#fbe8ff!important;box-shadow:0 0 0 2px #f2aaff,0 0 60px #b14dff,0 0 140px #7c1fd8!important;z-index:5}
+.tool-card.launching:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,#ffffff55 48%,transparent 66%);transform:translateX(-100%);animation:cardShine .6s ease-out .05s forwards;pointer-events:none}
+@keyframes cardLaunch{0%{transform:translateY(-8px) scale(1)}25%{transform:translateY(-2px) scale(.95)}70%{transform:translateY(-12px) scale(1.05)}100%{transform:translateY(-10px) scale(1.03)}}
+@keyframes cardShine{to{transform:translateX(100%)}}
+.favorite.pop{animation:starPop .5s cubic-bezier(.2,.9,.3,1.6)}
+.favorite.unpop{animation:starUnpop .3s ease-out}
+@keyframes starPop{0%{transform:scale(.4) rotate(-40deg)}60%{transform:scale(1.5) rotate(15deg);text-shadow:0 0 18px #f2aaff}100%{transform:scale(1) rotate(0)}}
+@keyframes starUnpop{40%{transform:scale(.7)}100%{transform:scale(1)}}
+.category-chip:active,.open-link:active{transform:scale(.94)}
+
+/* ===== "Katana Warp": portal opened from the click point when a tool launches ===== */
+.warp{position:fixed;inset:0;z-index:10000;pointer-events:all;overflow:hidden;cursor:progress}
+.warp-portal{position:absolute;inset:0;background:radial-gradient(circle at var(--x) var(--y),#3a1466 0,#170a2b 38%,#06030c 78%);clip-path:circle(0 at var(--x) var(--y));animation:warpOpen .8s cubic-bezier(.75,0,.2,1) .12s forwards}
+.warp-rays{position:absolute;left:var(--x);top:var(--y);width:300vmax;height:300vmax;margin:-150vmax 0 0 -150vmax;background:repeating-conic-gradient(from 0deg,#d58bff2e 0deg 1.4deg,transparent 1.4deg 7deg);-webkit-mask-image:radial-gradient(circle,transparent 4%,#000 18%,transparent 52%);mask-image:radial-gradient(circle,transparent 4%,#000 18%,transparent 52%);animation:warpSpin 5s linear infinite}
+.warp-ring{position:absolute;left:50%;top:50%;width:240px;height:240px;margin:-120px 0 0 -120px;border-radius:50%;border:2px solid #d58bff;box-shadow:0 0 30px #b14dff,inset 0 0 30px #b14dff88;animation:ringIn .9s cubic-bezier(.2,.9,.3,1.2) .35s both}
+.warp-ring.r2{width:320px;height:320px;margin:-160px 0 0 -160px;border:1px dashed #f472d0bb;box-shadow:none;animation:ringIn .9s cubic-bezier(.2,.9,.3,1.2) .45s both,warpSpin 4s linear infinite reverse}
+.warp-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:12px;text-align:center;color:#fff;width:min(86vw,520px);animation:coreIn .55s cubic-bezier(.2,.9,.3,1.35) .4s both}
+.warp-icon{font-size:52px;line-height:1;filter:drop-shadow(0 0 16px #c84cff) drop-shadow(0 0 34px #7c1fd8)}
+.warp-name{position:relative;font:700 clamp(22px,4.2vw,42px)/1.1 var(--display);letter-spacing:-.5px;text-shadow:0 0 18px #b14dff,0 0 42px #7c1fd8;overflow-wrap:anywhere}
+.warp-name:before,.warp-name:after{content:attr(data-text);position:absolute;inset:0;opacity:0;animation:glitchA .5s steps(2) .45s 2}
+.warp-name:before{color:#00e5ff;transform:translateX(-3px)}
+.warp-name:after{color:#ff3dc8;transform:translateX(3px);animation-name:glitchB}
+.warp small{font:9px var(--mono);letter-spacing:4px;color:#d9b8ff}
+.warp-bar{position:relative;display:block;width:200px;height:2px;background:#ffffff1f;overflow:hidden;border-radius:2px}
+.warp-bar:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#a855f7,#f472d0,#fff);transform:translateX(-100%);animation:barFill .7s cubic-bezier(.6,0,.3,1) .3s forwards;box-shadow:0 0 12px #e879f9}
+.warp-slash{position:absolute;left:-15%;top:50%;width:130%;height:3px;background:linear-gradient(90deg,transparent,#fff 42%,#f2aaff 58%,transparent);box-shadow:0 0 16px #e879f9,0 0 42px #a855f7;transform-origin:left center;transform:rotate(var(--a)) scaleX(0);animation:slash .42s cubic-bezier(.8,0,.2,1) forwards;--a:-22deg;z-index:2}
+.warp-slash.s2{--a:14deg;top:46%;animation-delay:.1s}
+.warp-flash{position:absolute;inset:0;background:radial-gradient(circle at var(--x) var(--y),#fff,#f2aaff66 12%,transparent 40%);opacity:0;animation:flash .5s ease-out .05s;pointer-events:none;z-index:3}
+.warp.warp-out{pointer-events:none}
+.warp.warp-out .warp-portal{animation:warpClose .48s cubic-bezier(.7,0,.3,1) forwards;clip-path:circle(150vmax at 50% 50%)}
+.warp.warp-out .warp-slash,.warp.warp-out .warp-flash{display:none}
+@keyframes warpOpen{to{clip-path:circle(150vmax at var(--x) var(--y))}}
+@keyframes warpClose{from{clip-path:circle(150vmax at 50% 50%);opacity:1}to{clip-path:circle(0 at 50% 50%);opacity:.6}}
+@keyframes warpSpin{to{transform:rotate(360deg)}}
+@keyframes ringIn{0%{transform:scale(.2);opacity:0}60%{opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes coreIn{0%{transform:translate(-50%,-50%) scale(.6);opacity:0;filter:blur(8px)}100%{transform:translate(-50%,-50%) scale(1);opacity:1;filter:blur(0)}}
+@keyframes glitchA{0%,100%{opacity:0}50%{opacity:.85;transform:translate(-4px,1px)}}
+@keyframes glitchB{0%,100%{opacity:0}50%{opacity:.85;transform:translate(4px,-1px)}}
+@keyframes barFill{to{transform:translateX(0)}}
+@keyframes slash{0%{transform:rotate(var(--a)) scaleX(0);opacity:1}55%{opacity:1}100%{transform:rotate(var(--a)) scaleX(1);opacity:0}}
+@keyframes flash{0%{opacity:.9}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.fx-canvas,.warp{display:none}.tool-card.launching,.favorite.pop{animation:none}}
