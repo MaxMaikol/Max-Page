@@ -1,0 +1,22 @@
+[
+  {
+    "id": "max-pdf",
+    "name": "MAX PDF Mobile",
+    "description": "Abre y organiza tus documentos PDF.",
+    "category": "PDF",
+    "icon": "▤",
+    "path": "tools/max-pdf/",
+    "tags": "pdf documento",
+    "color": "#9b7cff"
+  },
+  {
+    "id": "sample-image",
+    "name": "Próxima herramienta",
+    "description": "Añade aquí tu editor o conversor de imágenes HTML.",
+    "category": "Imágenes",
+    "icon": "▧",
+    "path": "tools/",
+    "tags": "imagen foto",
+    "color": "#4dd7e8"
+  }
+]

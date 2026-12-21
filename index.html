@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090b18">
+  <meta name="description" content="MAX Page — tu espacio de herramientas digitales.">
+  <title>MAX Page</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <header class="topbar glass">
+    <a class="brand" href="./"><span class="brand-mark">M</span><span>MAX <b>Page</b><small>YOUR DIGITAL TOOLKIT</small></span></a>
+    <nav><a href="#tools">Herramientas</a><a href="#categories">Categorías</a><a href="admin/">Administrar</a></nav>
+    <button id="installBtn" class="button button-ghost hidden">Instalar app</button>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="eyebrow"><span class="pulse"></span> TU ESPACIO DIGITAL</div>
+      <h1>Todas tus herramientas.<br><span>Un solo lugar.</span></h1>
+      <p class="hero-copy">Un centro de herramientas creado por ti. Rápido, organizado y siempre a mano.</p>
+      <div class="search-wrap glass"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="Buscar una herramienta..." autocomplete="off"><kbd>BUSCAR</kbd></div>
+      <div class="hero-meta"><span id="toolCount">0 herramientas</span><span>·</span><span>MAX Page</span></div>
+    </section>
+    <section id="categories" class="section">
+      <div class="section-heading"><div><div class="eyebrow">EXPLORAR</div><h2>Categorías</h2></div><button id="allCategories" class="text-button">Ver todas</button></div>
+      <div id="categoryList" class="category-list"></div>
+    </section>
+    <section id="tools" class="section">
+      <div class="section-heading"><div><div class="eyebrow">TU COLECCIÓN</div><h2 id="listingTitle">Todas las herramientas</h2></div><div class="view-controls"><button id="favoritesToggle" class="button button-ghost">☆ Favoritos</button></div></div>
+      <div id="toolGrid" class="tool-grid"></div>
+      <div id="emptyState" class="empty glass hidden"><div class="empty-icon">⌕</div><h3>No encontramos herramientas</h3><p>Prueba otra búsqueda o añade herramientas desde Administración.</p></div>
+    </section>
+    <section class="callout glass"><div><div class="eyebrow">CRECE A TU MANERA</div><h2>¿Tienes una herramienta nueva?</h2><p>Añádela a tu colección desde el panel de administración.</p></div><a class="button button-primary" href="admin/">Abrir administración <span>↗</span></a></section>
+  </main>
+  <footer><span class="brand-mini">M</span><span>MAX Page</span><span class="footer-right">Hecho para tus herramientas.</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>
