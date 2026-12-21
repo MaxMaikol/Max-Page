@@ -35,7 +35,7 @@ Si el repositorio se llama `TU-USUARIO.github.io`, la web se publicará en la ra
 - GitHub Pages requiere HTTPS para las funciones PWA.
 - Para instalar, abre la URL desde Chrome (Android) o Safari (iPhone) y usa el menú de instalación / añadir a pantalla de inicio.
 - Las herramientas externas deben usar rutas relativas y no depender de rutas absolutas desde `/`.
-- El service worker tiene caché básica; al hacer cambios importantes, cambia `CACHE` en `sw.js` (por ejemplo `max-page-v2`).
+- El service worker usa `max-page-v2`: la página y `data/tools.json` se consultan primero en la red para que los cambios de GitHub Pages aparezcan; los archivos estáticos se guardan en caché para uso rápido. Si cambias la estrategia de caché, incrementa el nombre `CACHE` en `sw.js`.
 - Esta versión es estática. Para login real, edición multiusuario o guardar datos compartidos necesitarás backend/servicio externo.
 
 ## Herramientas integradas actualmente
