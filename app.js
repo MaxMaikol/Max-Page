@@ -150,11 +150,62 @@ function returnHome(e) {
   const x = e && e.clientX ? e.clientX : r ? r.left + r.width / 2 : innerWidth / 2, y = e && e.clientY ? e.clientY : r ? r.top + r.height / 2 : 40;
   window.maxBurst?.(x, y, { count: 30, power: 1.4, ring: 60 });
   const p = window.MAXFX?.cover({ x, y, title: "MAX PAGE", sub: "VOLVIENDO AL INICIO", icon: "M" });
-  const close = () => {
-    if (history.state && history.state.maxTool) { suppressAnimatedClose = true; history.back(); }
-    else { closeViewer(); if (location.hash.startsWith("#tool=")) history.replaceState(null, "", location.pathname + location.search); }
-  };
-  (p ? p.covered : Promise.resolve()).then(() => { close(); setTimeout(() => { p?.close(); returning = false; }, 260); });
+  (p ? p.covered : Promise.resolve()).then(goHomeEntry).then(() => { setTimeout(() => { p?.close(); returning = false; }, 260); });
+}
+// The history entry of the home page the current tool was opened from (set in launchTool).
+let homeEntryKey = null;
+function forceHome() {
+  closeViewer();
+  if (location.hash.startsWith("#tool=")) history.replaceState(null, "", location.pathname + location.search);
+}
+// Back to the home page, however many steps the tool added to the history while it was used
+// (every page or tab change inside a tool's frame adds one, so a single history.back() is not enough).
+async function goHomeEntry() {
+  if (!(history.state && history.state.maxTool)) { forceHome(); return; }
+  suppressAnimatedClose = true;
+  const ok = await unwindToHome();
+  if (ok) closeViewer();
+  else { suppressAnimatedClose = false; forceHome(); }
+}
+function unwindToHome() {
+  const onTool = () => !!(history.state && history.state.maxTool);
+  return new Promise((resolve) => {
+    let done = false, guard = 0, poll = 0;
+    const finish = (ok) => {
+      if (done) return;
+      done = true; clearTimeout(guard); clearInterval(poll); removeEventListener("popstate", onPop); resolve(ok);
+    };
+    const onPop = () => { if (!onTool()) finish(true); };
+    addEventListener("popstate", onPop);
+    // 1) Navigation API (current Chrome, Edge, Safari, Firefox): one jump straight to the home entry.
+    const nav = window.navigation;
+    if (nav && homeEntryKey && typeof nav.traverseTo === "function") {
+      try {
+        if (nav.entries().some((en) => en.key === homeEntryKey)) {
+          const t = nav.traverseTo(homeEntryKey);
+          t?.committed?.catch(() => {}); t?.finished?.catch(() => {});
+          guard = setTimeout(() => finish(!onTool()), 2500);
+          return;
+        }
+      } catch { /* fall through */ }
+    }
+    // 2) Older browsers: step back one entry at a time, only after the previous step has landed,
+    //    and stop as soon as the home page is reached (never past it).
+    const frame = viewer && viewer.querySelector("iframe");
+    const sig = () => { try { return frame.contentWindow.location.href; } catch { return null; } };
+    let last = sig(), steps = 0, since = 0, changedAt = 0;
+    if (last === null) { finish(false); return; }
+    const step = () => { if (++steps > 120) { finish(false); return; } last = sig(); since = performance.now(); changedAt = 0; history.back(); };
+    poll = setInterval(() => {
+      if (done) return;
+      const now = sig();
+      if (now !== null && now !== last) {
+        if (!changedAt) changedAt = performance.now();
+        else if (performance.now() - changedAt > 60) step(); // the step landed inside the tool: take the next one
+      } else if (performance.now() - since > 1500) finish(false); // nothing moved: stop here, safely
+    }, 30);
+    step();
+  });
 }
 // Tools inside the viewer call this from their own "MAX PAGE" link (tools/maxpage-home.js).
 window.maxReturnHome = (win, x = 0, y = 0) => {
@@ -166,11 +217,7 @@ window.maxReturnHome = (win, x = 0, y = 0) => {
 };
 let suppressAnimatedClose = false;
 // Close button / Escape: step back in history if we pushed the tool, so Back and Close behave the same.
-function requestCloseViewer() {
-  if (history.state && history.state.maxTool) { history.back(); return; }
-  closeViewer(true);
-  if (location.hash.startsWith("#tool=")) history.replaceState(null, "", location.pathname + location.search);
-}
+function requestCloseViewer() { goHomeEntry(); }
 async function openViewer(tool) {
   closeViewer();
   let markReady; viewerReady = new Promise((res) => { markReady = res; });
@@ -441,7 +488,7 @@ function launchTool(card, link, e) {
   const toolId = inViewer ? decodeURIComponent(href.slice(6)) : null;
   const tool = toolId ? catalog.find((t) => t.id === toolId) : null;
   const go = () => {
-    if (inViewer && tool) { history.pushState({ maxTool: toolId }, "", href); viewerToolIdOpen = toolId; openViewer(tool); }
+    if (inViewer && tool) { try { homeEntryKey = window.navigation?.currentEntry?.key || null; } catch { homeEntryKey = null; } history.pushState({ maxTool: toolId }, "", href); viewerToolIdOpen = toolId; openViewer(tool); }
     else if (inViewer) location.hash = href.slice(1);
     else location.assign(link.href);
   };
