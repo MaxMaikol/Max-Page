@@ -1,0 +1,6 @@
+Librerías y tipografías incluidas en esta carpeta
+
+Chart.js 4 - MIT
+jsPDF 4 - MIT
+jsPDF-AutoTable 5 - MIT
+Space Grotesk, Manrope, DM Mono y Heebo - SIL Open Font License 1.1

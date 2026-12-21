@@ -657,34 +657,6 @@ updateHud();
 }
 });
 </script>
-<!-- MAX PAGE: "back to home" button, shown only when this tool is opened directly (not inside MAX PAGE) -->
-<script>
-(function () {
-  if (window.top !== window) return;
-  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var st = document.createElement("style");
-  st.textContent = ".maxpage-home{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000;display:inline-flex;align-items:center;gap:7px;padding:7px 12px 7px 7px;border-radius:999px;background:linear-gradient(135deg,#2c1748f0,#120b20f0);border:1px solid #c084fc99;color:#f2e8ff;font:700 10px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.4px;text-decoration:none;box-shadow:0 8px 24px #0009,0 0 18px #a855f766;direction:ltr;transition:box-shadow .25s,border-color .25s,transform .25s;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}"
-    + ".maxpage-home:hover{border-color:#f0abfc;box-shadow:0 8px 24px #0009,0 0 28px #d946ef99;transform:translateX(-50%) translateY(1px)}"
-    + ".maxpage-home i{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:linear-gradient(145deg,#c084fc,#6d28d9);color:#fff;font:900 11px system-ui,sans-serif;font-style:normal}"
-    + ".maxpage-portal{position:fixed;inset:0;z-index:2147483001;background:radial-gradient(circle at var(--x) var(--y),#3a1466,#170a2b 40%,#06030c 80%);clip-path:circle(0 at var(--x) var(--y));animation:mpOpen .72s cubic-bezier(.75,0,.2,1) forwards}"
-    + "@keyframes mpOpen{to{clip-path:circle(150vmax at var(--x) var(--y))}}"
-    + "@media(max-width:700px){.maxpage-home{left:10px;top:auto;bottom:calc(96px + env(safe-area-inset-bottom));transform:none;padding:6px;gap:4px;font-size:0;letter-spacing:0}.maxpage-home:hover{transform:none}.maxpage-home span{font-size:13px;padding-left:2px}}";
-  document.head.appendChild(st);
-  var b = document.createElement("a");
-  b.href = "../../"; b.className = "maxpage-home"; b.setAttribute("aria-label", "Volver al inicio de MAX PAGE");
-  b.innerHTML = "<span aria-hidden=\"true\">\u2190</span><i aria-hidden=\"true\">M</i>MAX PAGE";
-  document.body.appendChild(b);
-  b.addEventListener("click", function (e) {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    e.preventDefault();
-    try { sessionStorage.setItem("maxpage-arrive", JSON.stringify({ t: Date.now(), title: "MAX PAGE", sub: "BIENVENIDO DE VUELTA", icon: "M" })); } catch (_) {}
-    if (reduce) { location.href = b.href; return; }
-    var p = document.createElement("div"); p.className = "maxpage-portal";
-    p.style.setProperty("--x", (e.clientX || innerWidth / 2) + "px"); p.style.setProperty("--y", (e.clientY || 30) + "px");
-    document.body.appendChild(p);
-    setTimeout(function () { location.href = b.href; }, 720);
-  });
-})();
-</script>
+<script src="../maxpage-home.js"></script>
 </body>
 </html>

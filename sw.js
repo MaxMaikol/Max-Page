@@ -1,8 +1,8 @@
 // MAX Page — service worker.
 // Network first for everything, so GitHub updates always arrive; the cache is only an offline fallback.
-// The admin area is never cached or intercepted.
+// The admin area and the tools are never cached or intercepted.
 // Increase this version whenever the cache strategy changes.
-const CACHE = "max-page-v10";
+const CACHE = "max-page-v11";
 const CORE = [
   "./",
   "./index.html",
@@ -38,6 +38,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes("/admin/")) return; // admin: always straight from the network
+  if (url.pathname.includes("/tools/")) return; // tools are standalone apps (large engines, range requests): not cached here
+  if (request.headers.has("range")) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);

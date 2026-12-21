@@ -1,0 +1,10 @@
+Librerías y tipografías incluidas en esta carpeta
+
+Chart.js 4 - MIT
+jsPDF 4 - MIT
+jsPDF-AutoTable 5 - MIT
+SheetJS (xlsx) 0.18.5 - Apache-2.0 (solo se usa para escribir archivos)
+pdf.js 5 - Apache-2.0
+Tesseract.js 7 y Tesseract Core - Apache-2.0
+Datos de idioma heb y eng de Tesseract - Apache-2.0
+Space Grotesk, Manrope, DM Mono y Heebo - SIL Open Font License 1.1

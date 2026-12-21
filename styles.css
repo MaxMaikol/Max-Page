@@ -297,3 +297,11 @@ html.maxfx-arriving body:before{content:"";position:fixed;inset:0;z-index:10003;
 .admin-panel button:hover:not(:disabled){transform:translateY(-1px)}
 .admin-panel .danger-button:hover{box-shadow:0 0 18px #fb718566}
 @media(prefers-reduced-motion:reduce){.admin-hero>*,.admin-login,#dashboard .admin-panel,.list-in>.admin-item,.admin-login.denied,.admin-login.unlock,#dashboard.dash-out{animation:none!important}.admin-login.unlock{opacity:1}}
+
+/* Portal tinted with each tool's own colour */
+.warp[style*="--tint"] .warp-ring{border-color:var(--tint);box-shadow:0 0 30px var(--tint),inset 0 0 30px color-mix(in srgb,var(--tint) 55%,transparent)}
+.warp[style*="--tint"] .warp-ring.r2{border-color:color-mix(in srgb,var(--tint) 75%,#fff);box-shadow:none}
+.warp[style*="--tint"] .warp-icon{filter:drop-shadow(0 0 16px var(--tint)) drop-shadow(0 0 34px var(--tint))}
+.warp[style*="--tint"] .warp-name{text-shadow:0 0 18px var(--tint),0 0 42px #7c1fd8}
+.warp[style*="--tint"] .warp-bar:after{background:linear-gradient(90deg,#a855f7,var(--tint),#fff);box-shadow:0 0 12px var(--tint)}
+.warp[style*="--tint"] .warp-portal{background:radial-gradient(circle at var(--x) var(--y),color-mix(in srgb,var(--tint) 38%,#2a0f4d) 0,#170a2b 38%,#06030c 78%)}

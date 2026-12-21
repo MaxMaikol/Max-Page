@@ -3,7 +3,7 @@ const config = window.MAX_PAGE_CONFIG || {};
 const backendReady = Boolean(config.supabaseUrl && config.supabaseAnonKey && window.supabase);
 const db = backendReady ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey) : null;
 let catalog = [], selectedCategory = "Todas", favoritesOnly = false, deferredPrompt = null;
-const categoryIcons = { PDF: "▤", Imágenes: "▧", Vídeo: "▶", Gaming: "🎮", Utilidades: "✦", Otros: "◇" };
+const categoryIcons = { PDF: "▤", Imágenes: "▧", Vídeo: "▶", Gaming: "🎮", Utilidades: "✦", Finanzas: "◎", Otros: "◇" };
 const STORAGE_MARK = "/storage/v1/object/public/";
 
 function esc(value = "") {
@@ -30,7 +30,7 @@ function toolHref(t) {
 async function loadCatalog() {
   try {
     if (!db) throw new Error("backend not configured");
-    const { data, error } = await db.from("tools").select("id,name,description,category,path,image_url,created_at")
+    const { data, error } = await db.from("tools").select("id,name,description,category,path,image_url,icon,color,created_at")
       .eq("published", true).order("sort_order").order("created_at");
     if (error) throw error;
     catalog = data || [];
@@ -156,6 +156,14 @@ function returnHome(e) {
   };
   (p ? p.covered : Promise.resolve()).then(() => { close(); setTimeout(() => { p?.close(); returning = false; }, 260); });
 }
+// Tools inside the viewer call this from their own "MAX PAGE" link (tools/maxpage-home.js).
+window.maxReturnHome = (win, x = 0, y = 0) => {
+  const f = [...document.querySelectorAll(".tool-viewer iframe")].find((el) => el.contentWindow === win);
+  if (!f || !viewer) return false;
+  const r = f.getBoundingClientRect();
+  returnHome({ clientX: r.left + x, clientY: r.top + y });
+  return true;
+};
 let suppressAnimatedClose = false;
 // Close button / Escape: step back in history if we pushed the tool, so Back and Close behave the same.
 function requestCloseViewer() {
@@ -447,6 +455,8 @@ function launchTool(card, link, e) {
   const ov = document.createElement("div");
   ov.className = "warp"; ov.setAttribute("aria-hidden", "true");
   ov.style.setProperty("--x", `${x}px`); ov.style.setProperty("--y", `${y}px`);
+  const tint = card.style.getPropertyValue("--glow").trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(tint)) ov.style.setProperty("--tint", tint);
   ov.innerHTML = '<div class="warp-portal"><div class="warp-rays"></div><div class="warp-ring"></div><div class="warp-ring r2"></div><div class="warp-core"><span class="warp-icon"></span><strong class="warp-name"></strong><small>ABRIENDO HERRAMIENTA</small><i class="warp-bar"></i></div></div><span class="warp-slash s1"></span><span class="warp-slash s2"></span><span class="warp-flash"></span>';
   ov.querySelector(".warp-icon").textContent = card.querySelector(".visual-fallback")?.textContent || "✦";
   const name = card.querySelector("h3")?.textContent || "";

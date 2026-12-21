@@ -20,5 +20,60 @@
     "tags": "curriculum vitae cv resume hebreo קורות חיים",
     "color": "#4dd7e8",
     "image": "assets/tool-covers/cv-builder.svg"
+  },
+  {
+    "id": "max-speed-test",
+    "name": "MAX SPEED TEST",
+    "description": "Mide la velocidad de tu Internet y diagnostica tu conexión: ping, DNS, Wi-Fi e IP.",
+    "category": "Utilidades",
+    "icon": "⚡",
+    "path": "tools/max-speed-test/",
+    "tags": "velocidad internet wifi dns ping red speed",
+    "color": "#f23bd1",
+    "image": "tools/max-speed-test/assets/cover.svg"
+  },
+  {
+    "id": "max-file-converter",
+    "name": "MAX FILE CONVERTER",
+    "description": "Convierte vídeo, audio, imágenes, documentos y comprimidos sin subirlos a ningún sitio.",
+    "category": "Utilidades",
+    "icon": "⇄",
+    "path": "tools/max-file-converter/",
+    "tags": "convertir video audio imagen pdf zip ffmpeg",
+    "color": "#38bdf8",
+    "image": "assets/tool-covers/max-file-converter.svg"
+  },
+  {
+    "id": "max-cover-letter",
+    "name": "MAX COVER LETTER",
+    "description": "Crea cartas laborales en español, hebreo e inglés con 28 plantillas y descárgalas en PDF o Word.",
+    "category": "Utilidades",
+    "icon": "✎",
+    "path": "tools/max-cover-letter/",
+    "tags": "carta presentacion trabajo empleo cv hebreo",
+    "color": "#c99bff",
+    "image": "assets/tool-covers/max-cover-letter.svg"
+  },
+  {
+    "id": "max-finance",
+    "name": "MAX FINANCE",
+    "description": "Controla ingresos, gastos, cuentas, presupuestos, ahorros y deudas, con previsiones e informes PDF.",
+    "category": "Finanzas",
+    "icon": "◎",
+    "path": "tools/max-finance/",
+    "tags": "finanzas gastos presupuesto ahorro",
+    "color": "#34d399",
+    "image": "assets/tool-covers/max-finance.svg"
+  },
+  {
+    "id": "max-worktime",
+    "name": "MAX WORKTIME",
+    "description": "Registra tus horas y calcula tu salario neto y tus derechos laborales en Israel.",
+    "category": "Utilidades",
+    "icon": "◷",
+    "path": "tools/max-worktime/",
+    "tags": "horas salario nomina israel trabajo שכר שעות",
+    "color": "#9b7cff",
+    "image": "tools/max-worktime/assets/cover.svg"
   }
 ]
