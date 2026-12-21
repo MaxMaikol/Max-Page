@@ -44,3 +44,5 @@
 @keyframes ninjaAura{0%,45%{opacity:.75;transform:translate(-50%,-50%) scale(1)}58%,72%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}85%,100%{opacity:.75;transform:translate(-50%,-50%) scale(1)}}
 @media(max-width:960px){.ninja-stage{height:auto;padding:46px 0 34px}.ninja-sprite{width:min(80vw,430px)}.ninja-aura{width:min(100vw,520px)}.ninja-halo{width:min(74vw,360px)}}
 @media(prefers-reduced-motion:reduce){.ninja-sprite{animation:none!important;background-image:url("assets/hero/ninja-still.webp");background-size:100% 100%}.ninja-aura,.ninja-halo span{animation:none!important}}
+.admin-panel .ghost-link{background:#ffffff0b;border:1px solid #ffffff1c;color:#e7d4f5;padding:7px;border-radius:4px;font-size:11px;text-decoration:none;white-space:nowrap}
+.admin-panel .ghost-link:hover{border-color:#d58bff88}

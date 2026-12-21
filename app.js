@@ -99,10 +99,36 @@ function fillCommentTools() {
 }
 
 // ---------- viewer for uploaded tools (sandboxed: no access to this site's data or sessions) ----------
+// Sandboxed tools cannot use the site's localStorage. Each tool gets its own store instead:
+// kept in this site's localStorage under "maxtool:<id>", isolated from the admin session and other keys.
+const TOOL_STORE_PREFIX = "maxtool:";
+const STORE_SHIM = `<script>(function(){var d=__DATA__,ID=__ID__;function save(){try{parent.postMessage({maxToolStore:ID,data:d},"*")}catch(e){}}
+function mk(o,persist){return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(o,k)?o[k]:null},setItem:function(k,v){o[String(k)]=String(v);persist&&save()},removeItem:function(k){delete o[String(k)];persist&&save()},clear:function(){for(var k in o)delete o[k];persist&&save()},key:function(i){var ks=Object.keys(o);return i<ks.length?ks[i]:null},get length(){return Object.keys(o).length}}}
+try{window.localStorage.length}catch(e){try{Object.defineProperty(window,"localStorage",{value:mk(d,true),configurable:true})}catch(_){}}
+try{window.sessionStorage.length}catch(e){try{Object.defineProperty(window,"sessionStorage",{value:mk({},false),configurable:true})}catch(_){}}})();<\/script>`;
+function readToolStore(id) {
+  try { return JSON.parse(localStorage.getItem(TOOL_STORE_PREFIX + id) || "{}") || {}; } catch { return {}; }
+}
+function withStoreShim(html, id) {
+  const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  const shim = STORE_SHIM.replace("__DATA__", () => json(readToolStore(id))).replace("__ID__", () => json(id));
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + shim);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + shim);
+  return shim + html;
+}
+let viewerFrame = null, viewerToolId = null;
+window.addEventListener("message", (e) => {
+  if (!viewerFrame || e.source !== viewerFrame.contentWindow) return;
+  const msg = e.data;
+  if (!msg || msg.maxToolStore !== viewerToolId || typeof msg.data !== "object" || msg.data === null) return;
+  try { localStorage.setItem(TOOL_STORE_PREFIX + viewerToolId, JSON.stringify(msg.data)); }
+  catch (err) { console.warn("MAX PAGE: tool storage full", err); }
+});
+
 let viewer = null;
 function closeViewer() {
   if (!viewer) return;
-  viewer.remove(); viewer = null;
+  viewer.remove(); viewer = null; viewerFrame = null; viewerToolId = null;
   document.body.style.overflow = "";
   if (location.hash.startsWith("#tool=")) history.replaceState(null, "", location.pathname + location.search);
 }
@@ -126,7 +152,8 @@ async function openViewer(tool) {
     frame.title = tool.name;
     frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-downloads");
     frame.style.cssText = "width:100%;height:100%;border:0;background:#fff";
-    frame.srcdoc = html;
+    viewerFrame = frame; viewerToolId = tool.id;
+    frame.srcdoc = withStoreShim(html, tool.id);
     const body = viewer.querySelector("[data-viewer-body]");
     body.textContent = ""; body.style.display = "block"; body.appendChild(frame);
   } catch (error) {

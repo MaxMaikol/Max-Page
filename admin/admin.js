@@ -3,7 +3,7 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   const TRAP_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
-  const MAX_HTML_BYTES = 2 * 1024 * 1024;
+  const MAX_HTML_BYTES = 10 * 1024 * 1024;
   const FAIL_LABELS = {
     wrong_password: '🔑 Contraseña incorrecta',
     blocked: '⛔ Intento estando bloqueado (enviado a la trampa)',
@@ -172,6 +172,26 @@
     if (error) throw error;
     return { path, url: supabase.storage.from('tools').getPublicUrl(path).data.publicUrl };
   }
+  async function checkHtml(file) {
+    if (!file) return '';
+    if (!/\.html?$/i.test(file.name)) return 'El archivo de la herramienta debe ser .html.';
+    if (file.size > MAX_HTML_BYTES) return 'El HTML supera 10 MB.';
+    const head = await file.slice(0, 8192).text();
+    if (!/<(!doctype|html|head|body|script|main|div)[\s>]/i.test(head)) return 'Ese archivo no parece una página HTML.';
+    return '';
+  }
+  async function uploadHtml(file, slug) {
+    // A new file name on every update, so nobody gets an old cached copy.
+    const path = `${slug}/index-${Date.now().toString(36)}.html`;
+    const { error } = await supabase.storage.from('tools').upload(path, file, { contentType: 'text/html', upsert: false });
+    if (error) throw error;
+    return { path, url: supabase.storage.from('tools').getPublicUrl(path).data.publicUrl };
+  }
+  function toolOpenUrl(t) {
+    return storagePathFromUrl(t.path || '') ? `../#tool=${encodeURIComponent(t.id)}` : adminMediaUrl(t.path || '');
+  }
+  function formatBytes(n) { return n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`; }
+
   function categoryOptions(current) {
     const cats = [...document.querySelectorAll('#toolCategory option')].map((o) => o.value || o.textContent);
     if (current && !cats.includes(current)) cats.push(current);
@@ -184,19 +204,19 @@
     const form = $('#toolForm');
     if (!form) return null;
     const wrap = document.createElement('div');
-    wrap.innerHTML = '<h2 style="margin-top:28px">Herramientas</h2><p class="hint">Editar cambia nombre, descripción, categoría y portada (imagen, GIF o vídeo). Ocultar la retira de la página pública sin borrarla.</p><div id="toolsList"><p class="hint">Cargando…</p></div>';
+    wrap.innerHTML = '<h2 style="margin-top:28px">Herramientas</h2><p class="hint">Editar cambia nombre, descripción, categoría, portada (imagen, GIF o vídeo) y el archivo HTML de la herramienta. Ocultar la retira de la página pública sin borrarla.</p><div id="toolsList"><p class="hint">Cargando…</p></div>';
     form.after(wrap);
     return $('#toolsList');
   }
   async function loadTools() {
     const list = ensureToolsList();
     if (!list) return;
-    const { data, error } = await supabase.from('tools').select('id,name,description,category,image_url,published,created_at')
+    const { data, error } = await supabase.from('tools').select('id,name,description,category,image_url,path,published,created_at')
       .order('sort_order').order('created_at');
     if (error) { list.textContent = 'No se pudieron cargar las herramientas: ' + readableError(error); return; }
     if (!data?.length) { list.textContent = 'Todavía no hay herramientas.'; return; }
     toolsById = new Map(data.map((t) => [t.id, t]));
-    list.innerHTML = data.map((t) => `<article class="admin-item">${coverHtml(t.image_url)}<div class="grow"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml(t.category || 'Otros')} · ${t.published ? 'Publicada' : 'Oculta'}</small></div><div class="tool-row-actions"><button type="button" data-tool-edit="${escapeHtml(t.id)}">Editar</button><button type="button" data-tool-toggle="${escapeHtml(t.id)}" data-published="${t.published ? '1' : '0'}">${t.published ? 'Ocultar' : 'Publicar'}</button></div></article><div class="tool-editor hidden" data-editor-for="${escapeHtml(t.id)}"></div>`).join('');
+    list.innerHTML = data.map((t) => `<article class="admin-item">${coverHtml(t.image_url)}<div class="grow"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml(t.category || 'Otros')} · ${t.published ? 'Publicada' : 'Oculta'}</small></div><div class="tool-row-actions"><a class="ghost-link" href="${escapeHtml(toolOpenUrl(t))}" target="_blank" rel="noopener">Probar ↗</a><button type="button" data-tool-edit="${escapeHtml(t.id)}">Editar</button><button type="button" data-tool-toggle="${escapeHtml(t.id)}" data-published="${t.published ? '1' : '0'}">${t.published ? 'Ocultar' : 'Publicar'}</button></div></article><div class="tool-editor hidden" data-editor-for="${escapeHtml(t.id)}"></div>`).join('');
     list.querySelectorAll('[data-tool-toggle]').forEach((button) => button.addEventListener('click', async () => {
       const publish = button.dataset.published !== '1';
       button.disabled = true;
@@ -221,6 +241,10 @@
       <label>NUEVA PORTADA: IMAGEN, GIF O VÍDEO (MÁX. 5 MB IMAGEN · 15 MB VÍDEO)<input name="cover" type="file" accept="image/*,video/mp4,video/webm"></label>
       <div data-cover-preview></div>
       ${tool.image_url ? '<label class="check"><input name="removeCover" type="checkbox"> QUITAR PORTADA (VOLVER AL ICONO)</label>' : ''}
+      <label>ACTUALIZAR LA HERRAMIENTA: NUEVO ARCHIVO HTML (OPCIONAL · MÁX. 10 MB)<input name="html" type="file" accept=".html,.htm,text/html"></label>
+      <p class="hint" data-html-info>${storagePathFromUrl(tool.path || '')
+        ? 'Sustituye la versión actual. Los datos que la herramienta guarda en el navegador de cada visitante se conservan.'
+        : `Ahora mismo se sirve desde el repositorio (<code>${escapeHtml(tool.path || '')}</code>). Si subes un HTML nuevo, pasará a servirse desde Supabase y se abrirá en el visor seguro de la página. El archivo del repositorio queda como copia.`}</p>
       <div class="form-actions"><button class="send-button" type="submit">GUARDAR CAMBIOS ↗</button><button class="ghost-button" type="button" data-cancel>CANCELAR</button></div>
       <p class="hint" data-edit-status></p>
     </form>`;
@@ -245,6 +269,13 @@
         ? `<video src="${previewUrl}" muted loop autoplay playsinline></video>` : `<img src="${previewUrl}" alt="">`}</div>`;
       if (field('removeCover')) field('removeCover').checked = false;
     });
+    field('html').addEventListener('change', async () => {
+      const file = field('html').files[0];
+      if (!file) return setStatus('');
+      const problem = await checkHtml(file);
+      if (problem) { setStatus(problem, 'error'); field('html').value = ''; return; }
+      setStatus(`Nuevo HTML listo: ${file.name} (${formatBytes(file.size)}). Se aplicará al guardar.`);
+    });
     form.querySelector('[data-cancel]').addEventListener('click', () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       box.classList.add('hidden'); box.innerHTML = '';
@@ -257,16 +288,24 @@
       const category = field('category').value;
       const file = field('cover').files[0];
       const removeCover = Boolean(field('removeCover')?.checked) && !file;
+      const htmlFile = field('html').files[0];
       if (name.length < 2 || name.length > 80) return setStatus('El nombre debe tener entre 2 y 80 caracteres.', 'error');
       if (description.length < 5 || description.length > 220) return setStatus('La descripción debe tener entre 5 y 220 caracteres.', 'error');
-      const problem = checkCover(file);
+      const problem = checkCover(file) || await checkHtml(htmlFile);
       if (problem) return setStatus(problem, 'error');
+      if (htmlFile && !confirm(`¿Actualizar “${tool.name}” con ${htmlFile.name}? Los visitantes verán la nueva versión al abrirla.`)) return;
 
       const button = form.querySelector('button[type="submit"]');
       button.disabled = true;
-      let uploaded = null;
+      let uploaded = null, uploadedHtml = null;
       try {
         let imageUrl = tool.image_url;
+        let path = tool.path;
+        if (htmlFile) {
+          setStatus(`Subiendo ${htmlFile.name} (${formatBytes(htmlFile.size)})…`);
+          uploadedHtml = await uploadHtml(htmlFile, id);
+          path = uploadedHtml.url;
+        }
         if (file) {
           setStatus(file.type.startsWith('video/') ? 'Subiendo vídeo…' : 'Subiendo portada…');
           uploaded = await uploadCover(file, id);
@@ -276,20 +315,24 @@
         }
         setStatus('Guardando cambios…');
         const { data, error } = await supabase.from('tools')
-          .update({ name, description, category, image_url: imageUrl }).eq('id', id).select('id');
+          .update({ name, description, category, image_url: imageUrl, path }).eq('id', id).select('id');
         if (error) throw error;
         if (!data?.length) throw new Error('No se guardó: tu cuenta no tiene permiso para editar esta herramienta.');
 
         // Remove the previous cover from Storage when it was replaced or removed (repo assets are left alone).
         const oldPath = imageUrl !== tool.image_url ? storagePathFromUrl(tool.image_url || '') : null;
         if (oldPath) await supabase.storage.from('tools').remove([oldPath]).catch(() => {});
+        // Same for the previous HTML version (a repo file stays where it is).
+        const oldHtml = path !== tool.path ? storagePathFromUrl(tool.path || '') : null;
+        if (oldHtml) await supabase.storage.from('tools').remove([oldHtml]).catch(() => {});
 
         if (previewUrl) URL.revokeObjectURL(previewUrl);
-        say('#toolStatus', `“${name}” actualizada.`, 'success');
+        say('#toolStatus', htmlFile ? `“${name}” actualizada con el nuevo HTML.` : `“${name}” actualizada.`, 'success');
         loadTools();
       } catch (error) {
         console.error(error);
-        if (uploaded) await supabase.storage.from('tools').remove([uploaded.path]).catch(() => {});
+        const cleanup = [uploaded?.path, uploadedHtml?.path].filter(Boolean);
+        if (cleanup.length) await supabase.storage.from('tools').remove(cleanup).catch(() => {});
         setStatus('Error al guardar: ' + readableError(error), 'error');
         button.disabled = false;
       }
@@ -310,7 +353,9 @@
     if (description.length < 5 || description.length > 220) return say('#toolStatus', 'La descripción debe tener entre 5 y 220 caracteres.', 'error');
     if (!html) return say('#toolStatus', 'Elige el archivo HTML de la herramienta.', 'error');
     if (!/\.html?$/i.test(html.name)) return say('#toolStatus', 'El archivo principal debe ser .html.', 'error');
-    if (html.size > MAX_HTML_BYTES) return say('#toolStatus', 'El HTML supera 2 MB.', 'error');
+    if (html.size > MAX_HTML_BYTES) return say('#toolStatus', 'El HTML supera 10 MB.', 'error');
+    const htmlProblem = await checkHtml(html);
+    if (htmlProblem) return say('#toolStatus', htmlProblem, 'error');
     const coverProblem = checkCover(image);
     if (coverProblem) return say('#toolStatus', coverProblem, 'error');
 
