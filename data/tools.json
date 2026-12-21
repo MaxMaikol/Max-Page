@@ -2,21 +2,31 @@
   {
     "id": "max-pdf",
     "name": "MAX PDF Mobile",
-    "description": "Abre y organiza tus documentos PDF.",
+    "description": "Abre, anota, firma y organiza documentos PDF desde el móvil o el ordenador.",
     "category": "PDF",
     "icon": "▤",
     "path": "tools/max-pdf/",
-    "tags": "pdf documento",
+    "tags": "pdf documentos editor firma",
     "color": "#9b7cff"
   },
   {
-    "id": "sample-image",
-    "name": "Próxima herramienta",
-    "description": "Añade aquí tu editor o conversor de imágenes HTML.",
-    "category": "Imágenes",
-    "icon": "▧",
-    "path": "tools/",
-    "tags": "imagen foto",
+    "id": "cv-builder",
+    "name": "בונה קורות חיים",
+    "description": "בונה קורות חיים בעברית עם עיצובים, עריכת תוכן וייצוא ל‑PDF.",
+    "category": "Utilidades",
+    "icon": "📄",
+    "path": "tools/cv-builder/",
+    "tags": "curriculum vitae cv resume hebreo קורות חיים",
     "color": "#4dd7e8"
+  },
+  {
+    "id": "next-tool",
+    "name": "Próxima herramienta",
+    "description": "Añade aquí tu siguiente herramienta HTML.",
+    "category": "Otros",
+    "icon": "✦",
+    "path": "tools/",
+    "tags": "nueva herramienta",
+    "color": "#f0abfc"
   }
 ]

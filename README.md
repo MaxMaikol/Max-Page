@@ -7,7 +7,9 @@ Portal estático de herramientas HTML, preparado para GitHub Pages.
 - `styles.css`: diseño Glassmorphism futurista.
 - `app.js`: búsqueda, categorías y favoritos.
 - `data/tools.json`: catálogo de herramientas.
-- `tools/`: aquí se coloca cada herramienta HTML.
+- `tools/max-pdf/`: MAX PDF Mobile (HTML autocontenido).
+- `tools/cv-builder/`: בונה קורות חיים (constructor de currículums en hebreo, HTML autocontenido).
+- `tools/`: aquí se colocan nuevas herramientas HTML.
 - `admin/`: panel local para gestionar el catálogo y exportar `tools.json`.
 - `manifest.webmanifest` y `sw.js`: instalación PWA y caché básica.
 
@@ -35,3 +37,9 @@ Si el repositorio se llama `TU-USUARIO.github.io`, la web se publicará en la ra
 - Las herramientas externas deben usar rutas relativas y no depender de rutas absolutas desde `/`.
 - El service worker tiene caché básica; al hacer cambios importantes, cambia `CACHE` en `sw.js` (por ejemplo `max-page-v2`).
 - Esta versión es estática. Para login real, edición multiusuario o guardar datos compartidos necesitarás backend/servicio externo.
+
+## Herramientas integradas actualmente
+- MAX PDF Mobile: `tools/max-pdf/index.html`
+- בונה קורות חיים: `tools/cv-builder/index.html`
+
+Ambos archivos originales se mantienen dentro de sus carpetas y se abren como páginas independientes desde el catálogo.
