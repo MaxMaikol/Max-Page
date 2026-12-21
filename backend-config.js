@@ -6,6 +6,6 @@
  * public catalogue falls back to data/tools.json and comments/presence show offline.
  */
 window.MAX_PAGE_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: ""
+  supabaseUrl: "https://xopegtgetgpjxzzkubdw.supabase.co",
+  supabaseAnonKey: "sb_publishable_7yQbZYwB3FMK1XhiTZRHVw_KXeuU3EC"
 };
