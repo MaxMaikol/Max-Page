@@ -61,7 +61,7 @@ function readFavorites() {
 function renderTools() {
   const fav = readFavorites();
   const list = catalog.filter((t) => (selectedCategory === "Todas" || (t.category || "Otros") === selectedCategory) && (!favoritesOnly || fav.includes(t.id)));
-  $("#toolCount").textContent = String(list.length).padStart(2, "0");
+  countTo($("#toolCount"), list.length);
   $("#toolGrid").innerHTML = list.map((t) => {
     const image = safeUrl(t.image_url || t.image || "");
     const icon = t.icon || categoryIcons[t.category] || "✦";
@@ -70,6 +70,7 @@ function renderTools() {
       : `<img src="${esc(image)}" alt="Vista previa de ${esc(t.name)}" loading="lazy" onerror="this.remove()">`) : ""}<span class="visual-fallback">${esc(icon)}</span></div><div class="tool-content"><div class="tool-heading"><h3>${esc(t.name)}</h3><span class="tool-tag">${esc(t.category || "TOOL")}</span></div><p class="tool-description">${esc(t.description || "Herramienta digital")}</p><div class="tool-bottom"><span class="tool-meta">MAX TOOL / ${esc(String(t.id).slice(0, 12).toUpperCase())}</span><div><button class="favorite ${fav.includes(t.id) ? "active" : ""}" data-fav="${esc(t.id)}" aria-label="Añadir a favoritos">${fav.includes(t.id) ? "★" : "☆"}</button> <a class="open-link" href="${esc(toolHref(t))}" data-direct="${esc(directUrl(t))}">ABRIR TOOL <span>↗</span></a></div></div></div></article>`;
   }).join("");
   $("#emptyState").classList.toggle("hidden", list.length > 0);
+  if (!reduceMotion?.matches) document.querySelectorAll("#toolGrid .tool-card").forEach((c, i) => { c.style.setProperty("--ci", i); c.classList.add("card-enter"); });
   watchCardVideos();
   document.querySelectorAll("[data-fav]").forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
@@ -132,15 +133,34 @@ window.addEventListener("message", (e) => {
 });
 
 let viewer = null;
-function closeViewer() {
+function closeViewer(animate = false) {
   if (!viewer) return;
-  viewer.remove(); viewer = null; viewerFrame = null; viewerToolId = null;
+  const v = viewer;
+  viewer = null; viewerFrame = null; viewerToolId = null;
   document.body.style.overflow = "";
+  if (animate && !reduceMotion?.matches) { v.classList.add("viewer-leave"); setTimeout(() => v.remove(), 380); }
+  else v.remove();
 }
+let returning = false;
+// "← INICIO": a portal covers the tool, the viewer closes underneath, the portal opens on the home page.
+function returnHome(e) {
+  if (returning) return;
+  returning = true;
+  const btn = e?.currentTarget, r = btn?.getBoundingClientRect();
+  const x = e && e.clientX ? e.clientX : r ? r.left + r.width / 2 : innerWidth / 2, y = e && e.clientY ? e.clientY : r ? r.top + r.height / 2 : 40;
+  window.maxBurst?.(x, y, { count: 30, power: 1.4, ring: 60 });
+  const p = window.MAXFX?.cover({ x, y, title: "MAX PAGE", sub: "VOLVIENDO AL INICIO", icon: "M" });
+  const close = () => {
+    if (history.state && history.state.maxTool) { suppressAnimatedClose = true; history.back(); }
+    else { closeViewer(); if (location.hash.startsWith("#tool=")) history.replaceState(null, "", location.pathname + location.search); }
+  };
+  (p ? p.covered : Promise.resolve()).then(() => { close(); setTimeout(() => { p?.close(); returning = false; }, 260); });
+}
+let suppressAnimatedClose = false;
 // Close button / Escape: step back in history if we pushed the tool, so Back and Close behave the same.
 function requestCloseViewer() {
   if (history.state && history.state.maxTool) { history.back(); return; }
-  closeViewer();
+  closeViewer(true);
   if (location.hash.startsWith("#tool=")) history.replaceState(null, "", location.pathname + location.search);
 }
 async function openViewer(tool) {
@@ -150,12 +170,13 @@ async function openViewer(tool) {
   viewer = document.createElement("div");
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-label", tool.name);
-  viewer.style.cssText = "position:fixed;inset:0;z-index:9999;background:#080611;display:flex;flex-direction:column";
-  viewer.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid rgba(195,138,255,.35);color:#fff;font:600 14px system-ui"><span>${esc(tool.name)}</span><span style="display:flex;gap:8px;align-items:center">${direct ? `<a href="${esc(direct)}" target="_blank" rel="noopener" style="color:#d9b8ff;font:9px var(--mono,monospace);letter-spacing:1px;text-decoration:none;border:1px solid #a855f755;padding:8px 10px;border-radius:4px">PESTAÑA NUEVA ↗</a>` : ""}<button type="button" class="send-button" data-close-viewer>CERRAR ✕</button></span></div><div data-viewer-body style="flex:1;display:grid;place-items:center;color:#c9b8ff;font:14px system-ui">Cargando herramienta…</div>`;
+  viewer.className = "tool-viewer" + (launching ? "" : " viewer-enter");
+  viewer.innerHTML = `<div class="viewer-bar"><button type="button" class="viewer-home" data-viewer-home aria-label="Volver al inicio de MAX PAGE"><span class="viewer-home-arrow">←</span><span class="viewer-home-mark">M</span><b>INICIO</b></button><span class="viewer-title"><small>MAX PAGE /</small> ${esc(tool.name)}</span><span class="viewer-actions">${direct ? `<a class="viewer-newtab" href="${esc(direct)}" target="_blank" rel="noopener">PESTAÑA NUEVA ↗</a>` : ""}<button type="button" class="viewer-close" data-close-viewer aria-label="Cerrar herramienta">✕</button></span></div><div data-viewer-body class="viewer-body"><div class="viewer-loading"><i></i>Cargando herramienta…</div></div>`;
   document.body.appendChild(viewer);
   document.body.style.overflow = "hidden";
-  viewer.querySelector("[data-close-viewer]").onclick = requestCloseViewer;
-  viewer.querySelector("[data-close-viewer]").focus();
+  viewer.querySelector("[data-close-viewer]").onclick = returnHome;
+  viewer.querySelector("[data-viewer-home]").onclick = returnHome;
+  viewer.querySelector("[data-viewer-home]").focus();
   if (direct) {
     // A tool hosted in this same repository: load its page directly (same site, works like visiting it).
     const frame = document.createElement("iframe");
@@ -166,7 +187,7 @@ async function openViewer(tool) {
     frame.src = direct;
     viewerFrame = null; viewerToolId = null;
     const body = viewer.querySelector("[data-viewer-body]");
-    body.textContent = ""; body.style.display = "block"; body.appendChild(frame);
+    body.textContent = ""; body.classList.add("has-frame"); body.appendChild(frame);
     setTimeout(markReady, 4000);
     return;
   }
@@ -183,7 +204,7 @@ async function openViewer(tool) {
     frame.addEventListener("load", () => markReady(), { once: true });
     frame.srcdoc = withStoreShim(html, tool.id);
     const body = viewer.querySelector("[data-viewer-body]");
-    body.textContent = ""; body.style.display = "block"; body.appendChild(frame);
+    body.textContent = ""; body.classList.add("has-frame"); body.appendChild(frame);
   } catch (error) {
     console.error("MAX PAGE viewer:", error);
     if (viewer) viewer.querySelector("[data-viewer-body]").textContent = "No se pudo abrir la herramienta. Inténtalo más tarde.";
@@ -193,14 +214,14 @@ async function openViewer(tool) {
 let viewerToolIdOpen = null;
 function openToolFromHash() {
   const m = location.hash.match(/^#tool=(.+)$/);
-  if (!m) { closeViewer(); viewerToolIdOpen = null; return; }
+  if (!m) { closeViewer(!suppressAnimatedClose); suppressAnimatedClose = false; viewerToolIdOpen = null; return; }
   const id = decodeURIComponent(m[1]);
   if (viewer && viewerToolIdOpen === id) return;
   const tool = catalog.find((t) => t.id === id && toolHref(t).startsWith("#tool="));
   if (tool) { viewerToolIdOpen = id; openViewer(tool); }
 }
 window.addEventListener("hashchange", openToolFromHash);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewer) requestCloseViewer(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewer) returnHome(); });
 
 // ---------- visitors online ----------
 // Each tab registers its visit on the server (IP and place are read there, never from the browser),
@@ -226,7 +247,10 @@ async function initPresence() {
   if (!db) { out.textContent = "—"; return; }
   const visit = await registerVisit();
   const channel = db.channel("max-page-presence", { config: { presence: { key: crypto.randomUUID() } } });
-  channel.on("presence", { event: "sync" }, () => { out.textContent = String(Object.keys(channel.presenceState()).length); });
+  channel.on("presence", { event: "sync" }, () => {
+    const n = String(Object.keys(channel.presenceState()).length);
+    if (out.textContent !== n) { out.textContent = n; out.classList.remove("bump"); void out.offsetWidth; out.classList.add("bump"); }
+  });
   channel.subscribe(async (status) => {
     if (status === "SUBSCRIBED") await channel.track({ online_at: new Date().toISOString(), visit });
     else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { console.warn("Presence unavailable:", status); out.textContent = "—"; }
@@ -294,9 +318,12 @@ $("#commentForm").addEventListener("submit", async (e) => {
     if (error) throw error;
     $("#commentText").value = "";
     status.textContent = "MENSAJE RECIBIDO · GRACIAS POR AYUDAR A MEJORAR MAX";
+    if (submit) { submit.classList.remove("sent"); void submit.offsetWidth; submit.classList.add("sent"); window.MAXFX?.burstAt(submit, { count: 30, power: 1.3, stars: true, ring: 50 }); }
+    e.target.classList.remove("form-ok"); void e.target.offsetWidth; e.target.classList.add("form-ok");
   } catch (error) {
     console.error(error);
     status.textContent = error?.code === "P0001" && error.message ? error.message.toUpperCase() : "NO SE PUDO ENVIAR · INTÉNTALO MÁS TARDE";
+    e.target.classList.remove("form-error"); void e.target.offsetWidth; e.target.classList.add("form-error");
   } finally {
     if (submit) submit.disabled = false;
   }
@@ -398,70 +425,6 @@ function initNinjaStage() {
 }
 
 // ---------- click effects: sparks on every click + "Katana Warp" when a tool opens ----------
-function initClickFx() {
-  if (reduceMotion?.matches) return;
-  const cv = document.createElement("canvas");
-  cv.className = "fx-canvas"; cv.setAttribute("aria-hidden", "true");
-  document.body.appendChild(cv);
-  const g = cv.getContext("2d");
-  const COLORS = ["#f2aaff", "#c084fc", "#e879f9", "#a855f7", "#fbe8ff"];
-  const parts = [], rings = [];
-  let W = 0, H = 0, raf = 0;
-  function size() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  size(); window.addEventListener("resize", size);
-  function star(x, y, r) {
-    g.beginPath();
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .4 : r; g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
-    g.closePath(); g.fill();
-  }
-  function step() {
-    g.clearRect(0, 0, W, H);
-    g.globalCompositeOperation = "lighter";
-    for (let i = rings.length - 1; i >= 0; i--) {
-      const r = rings[i]; r.life++;
-      const k = r.life / r.dur, e = 1 - Math.pow(1 - k, 3);
-      if (k >= 1) { rings.splice(i, 1); continue; }
-      g.globalAlpha = (1 - k) * .9; g.strokeStyle = "#e9c6ff"; g.lineWidth = 2.5 * (1 - k) + .5;
-      g.beginPath(); g.arc(r.x, r.y, 4 + r.max * e, 0, Math.PI * 2); g.stroke();
-      g.globalAlpha = (1 - k) * .45; g.strokeStyle = "#e879f9"; g.lineWidth = 1;
-      g.beginPath(); g.arc(r.x, r.y, 2 + r.max * .6 * e, 0, Math.PI * 2); g.stroke();
-    }
-    for (let i = parts.length - 1; i >= 0; i--) {
-      const p = parts[i]; p.life++;
-      if (p.life >= p.max) { parts.splice(i, 1); continue; }
-      p.vx *= .93; p.vy = p.vy * .93 + .12; p.x += p.vx; p.y += p.vy;
-      const a = 1 - p.life / p.max;
-      g.globalAlpha = a; g.fillStyle = p.c;
-      if (p.kind === "star") star(p.x, p.y, p.size * (0.6 + a * .6));
-      else if (p.kind === "shard") { const s = Math.max(1, Math.round(p.size)); g.fillRect(Math.round(p.x), Math.round(p.y), s, s); }
-      else { const rr = p.size * 3; const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr); gr.addColorStop(0, p.c); gr.addColorStop(1, "rgba(168,85,247,0)"); g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, rr, 0, Math.PI * 2); g.fill(); }
-    }
-    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
-    raf = parts.length || rings.length ? requestAnimationFrame(step) : 0;
-  }
-  window.maxBurst = (x, y, o = {}) => {
-    const n = o.count || 16, pw = o.power || 1;
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, sp = (1.8 + Math.random() * 4.5) * pw;
-      parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.2 * pw, life: 0, max: 26 + Math.random() * 26,
-        size: (o.stars ? 4 : 1.5) + Math.random() * (o.stars ? 3 : 2.5), c: COLORS[(Math.random() * COLORS.length) | 0],
-        kind: o.stars ? (Math.random() < .7 ? "star" : "ember") : (Math.random() < .55 ? "shard" : "ember") });
-    }
-    rings.push({ x, y, max: (o.ring || 42) * pw, life: 0, dur: 24 });
-    if (!raf) raf = requestAnimationFrame(step);
-  };
-  document.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    const el = e.target.closest("a, button, summary, label, .category-chip, .tool-card, [role=button]");
-    if (!el || el.closest("[data-fav]")) return;
-    window.maxBurst(e.clientX, e.clientY, { count: el.closest(".tool-card") ? 22 : 14, power: el.closest(".tool-card") ? 1.15 : 1 });
-  }, { passive: true });
-}
-
 let launching = false;
 function launchTool(card, link, e) {
   const href = link.getAttribute("href") || "";
@@ -573,4 +536,55 @@ window.addEventListener("pageshow", () => {
 });
 document.querySelectorAll('a[href="admin/"], a[href="./admin/"], a.admin-link').forEach((a) => a.addEventListener("click", (e) => enterAdmin(e, a)));
 
-loadCatalog(); initPresence(); initAnnouncements(); initNinjaStage(); initClickFx();
+// ---------- page motion: hero intro, scroll reveals, header, active section ----------
+function countTo(el, n) {
+  if (!el) return;
+  const from = parseInt(el.textContent, 10) || 0, to = n;
+  if (reduceMotion?.matches || from === to) { el.textContent = String(to).padStart(2, "0"); return; }
+  const t0 = performance.now(), dur = 700;
+  const tick = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = String(Math.round(from + (to - from) * e)).padStart(2, "0"); if (k < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump");
+}
+function initPageMotion() {
+  const FX = window.MAXFX;
+  const html = document.documentElement;
+  // header: compact + glow after scrolling
+  const top = document.querySelector(".topbar");
+  const onScroll = () => top?.classList.toggle("scrolled", scrollY > 30);
+  onScroll(); window.addEventListener("scroll", onScroll, { passive: true });
+  // nav: highlight the section on screen
+  const links = [...document.querySelectorAll('.topbar nav a[href^="#"]')];
+  if ("IntersectionObserver" in window && links.length) {
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      links.forEach((a) => a.classList.toggle("nav-active", a.getAttribute("href") === `#${e.target.id}`));
+    }), { rootMargin: "-45% 0px -50% 0px" });
+    ["home", "tools", "feedback"].forEach((id) => { const s = document.getElementById(id); if (s) io.observe(s); });
+  }
+  // internal pages open/close with a portal
+  document.querySelectorAll('a.brand[href="./"]').forEach((a) => a.addEventListener("click", (e) => { if (location.hash && !viewer) { e.preventDefault(); history.pushState(null, "", "./"); scrollTo({ top: 0, behavior: reduceMotion?.matches ? "auto" : "smooth" }); } }));
+  if (reduceMotion?.matches || !FX) return;
+  // hero intro: letters rise one by one, then copy, button, art
+  const h1 = document.querySelector(".hero h1");
+  if (h1 && !h1.dataset.split) {
+    h1.dataset.split = "1";
+    let i = 0;
+    const split = (node) => [...node.childNodes].forEach((ch) => {
+      if (ch.nodeType === 3) { const frag = document.createDocumentFragment(); for (const c of ch.textContent) { const sp = document.createElement("span"); sp.className = "char"; sp.style.setProperty("--ch", i++); sp.textContent = c; if (c === " ") sp.innerHTML = "&nbsp;"; frag.appendChild(sp); } ch.replaceWith(frag); }
+      else if (ch.nodeType === 1) split(ch);
+    });
+    split(h1);
+    h1.setAttribute("aria-label", "MAX PAGE");
+  }
+  html.classList.add("intro");
+  setTimeout(() => html.classList.remove("intro"), 2600);
+  // reveals while scrolling
+  FX.reveal(document.querySelectorAll(".tools-section .section-top, .tools-section .filter-row"), { kind: "up", stagger: true, step: 90 });
+  FX.reveal(document.querySelectorAll(".feedback-copy"), { kind: "left" });
+  FX.reveal(document.querySelectorAll(".feedback-form"), { kind: "right", delay: 120 });
+  FX.reveal(document.querySelectorAll("footer, .site-privacy, .hero-bottom-line"), { kind: "up", stagger: true, step: 80 });
+  FX.reveal(document.querySelectorAll(".feedback-orbit"), { kind: "zoom" });
+}
+
+loadCatalog(); initPresence(); initAnnouncements(); initNinjaStage(); initPageMotion();

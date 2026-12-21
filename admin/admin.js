@@ -33,14 +33,28 @@
     el.textContent = message;
     el.style.color = kind === 'error' ? '#ff8b9a' : kind === 'success' ? '#9df5c5' : '';
   }
+  const FX = window.MAXFX || { burst() {}, burstAt() {}, reduce: true };
+  const replay = (el, cls) => { if (!el || FX.reduce) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+  // Lists animate in the first time they are filled (not on every auto-refresh).
+  function animateList(el) { if (!el || el.dataset.animated || FX.reduce) return; el.dataset.animated = '1'; el.classList.add('list-in'); setTimeout(() => el.classList.remove('list-in'), 1600); }
   function showLogin(message = '', kind = 'error') {
-    loginPanel?.classList.remove('hidden');
+    const wasDash = dashboard && !dashboard.classList.contains('hidden');
     dashboard?.classList.add('hidden');
+    loginPanel?.classList.remove('hidden');
+    if (wasDash) replay(loginPanel, 'panel-in');
     if (message) status(message, kind);
   }
   function showDashboard() {
-    loginPanel?.classList.add('hidden');
-    dashboard?.classList.remove('hidden');
+    const reveal = () => {
+      loginPanel?.classList.add('hidden'); loginPanel?.classList.remove('unlock');
+      dashboard?.classList.remove('hidden');
+      replay(dashboard, 'dash-in');
+    };
+    if (loginPanel && !loginPanel.classList.contains('hidden') && !FX.reduce) {
+      loginPanel.classList.add('unlock');
+      FX.burstAt(loginPanel, { count: 46, power: 2, ring: 120, stars: true });
+      setTimeout(reveal, 520);
+    } else reveal();
   }
   function sendToTrap() {
     location.replace(TRAP_URL);
@@ -122,6 +136,7 @@
     if (error) { target.textContent = 'No se pudieron cargar los comentarios: ' + readableError(error); return; }
     if (!data?.length) { target.textContent = 'Todavía no hay comentarios.'; return; }
     target.innerHTML = data.map((c) => `<article class="admin-item"><div class="grow"><strong>${escapeHtml(c.type || 'otro')} · ${escapeHtml(c.tool_id || 'General')}</strong><p>${escapeHtml(c.message)}</p><small>${new Date(c.created_at).toLocaleString()}</small></div><button type="button" data-comment-delete="${Number(c.id)}">Eliminar</button></article>`).join('');
+    animateList(target);
     target.querySelectorAll('[data-comment-delete]').forEach((button) => button.addEventListener('click', async () => {
       if (!confirm('¿Eliminar este comentario?')) return;
       const { error: deleteError } = await supabase.from('comments').delete().eq('id', Number(button.dataset.commentDelete));
@@ -221,6 +236,7 @@
     if (!data?.length) { list.textContent = 'Todavía no hay herramientas.'; return; }
     toolsById = new Map(data.map((t) => [t.id, t]));
     list.innerHTML = data.map((t) => `<article class="admin-item">${coverHtml(t.image_url)}<div class="grow"><strong>${escapeHtml(t.name)}</strong><small>${escapeHtml(t.category || 'Otros')} · ${t.published ? 'Publicada' : 'Oculta'}</small></div><div class="tool-row-actions"><a class="ghost-link" href="${escapeHtml(toolOpenUrl(t))}" target="_blank" rel="noopener">Probar ↗</a><button type="button" data-tool-edit="${escapeHtml(t.id)}">Editar</button><button type="button" data-tool-toggle="${escapeHtml(t.id)}" data-published="${t.published ? '1' : '0'}">${t.published ? 'Ocultar' : 'Publicar'}</button><button type="button" class="danger-button" data-tool-delete="${escapeHtml(t.id)}">Eliminar</button></div></article><div class="tool-editor hidden" data-editor-for="${escapeHtml(t.id)}"></div>`).join('');
+    animateList(list);
     list.querySelectorAll('[data-tool-toggle]').forEach((button) => button.addEventListener('click', async () => {
       const publish = button.dataset.published !== '1';
       button.disabled = true;
@@ -361,6 +377,7 @@
 
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         say('#toolStatus', htmlFile ? `“${name}” actualizada con el nuevo HTML.` : `“${name}” actualizada.`, 'success');
+        FX.burstAt(button, { count: 30, power: 1.3, stars: true, ring: 56 });
         loadTools();
       } catch (error) {
         console.error(error);
@@ -414,6 +431,7 @@
       if (error) throw error;
 
       say('#toolStatus', 'Herramienta publicada correctamente.', 'success');
+      FX.burstAt(button, { count: 34, power: 1.4, stars: true, ring: 60 });
       event.target.reset();
       loadTools();
     } catch (error) {
@@ -471,6 +489,7 @@
         ${extra ? `<small>${extra}</small>` : ''}
       </div><div style="display:flex;flex-direction:column;gap:6px">${unblock}<button type="button" data-sec-delete="${Number(e.id)}">Borrar carta</button></div></article>`;
     }).join('');
+    animateList(list);
 
     list.querySelectorAll('[data-sec-delete]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('¿Borrar esta carta?')) return;
@@ -519,6 +538,7 @@
       if (error) return say('#notifyStatus', 'No se pudo enviar: ' + readableError(error), 'error');
       form.reset();
       say('#notifyStatus', `Enviada a ${online === 1 ? '1 persona conectada' : `${online} personas conectadas`}.`, 'success');
+      FX.burstAt(button, { count: 40, power: 1.6, stars: true, ring: 70 });
       loadNotifications();
     });
   }
@@ -531,6 +551,7 @@
     if (error) { list.textContent = 'No se pudieron cargar: ' + readableError(error); return; }
     if (!data?.length) { list.innerHTML = '<p class="hint">Todavía no has enviado ninguna.</p>'; return; }
     list.innerHTML = data.map((a) => `<article class="admin-item"><div class="grow"><strong>${escapeHtml(a.title)}</strong><p style="margin:4px 0;font-size:11px;white-space:pre-line">${escapeHtml(a.message)}</p><small>${escapeHtml(LEVEL_LABELS[a.level] || a.level)} · ${new Date(a.created_at).toLocaleString()}</small></div><button type="button" data-notify-delete="${Number(a.id)}">Borrar</button></article>`).join('');
+    animateList(list);
     list.querySelectorAll('[data-notify-delete]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('¿Borrar esta notificación del historial? (Quien ya la vio no se ve afectado.)')) return;
       const { error: delError } = await supabase.from('announcements').delete().eq('id', Number(b.dataset.notifyDelete));
@@ -600,6 +621,7 @@
         <small title="${escapeHtml(v.user_agent || '')}">Desde las ${since.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${extra ? ' · ' + extra : ''}</small>
       </div></article>`;
     }).join('') + (unknown ? `<p class="hint">${unknown === 1 ? '1 conexión' : `${unknown} conexiones`} sin datos todavía (se están registrando o usan una versión antigua de la página).</p>` : '');
+    animateList(list);
   }
   let renderVisitorsSoon = null;
   function scheduleVisitors() { clearTimeout(renderVisitorsSoon); renderVisitorsSoon = setTimeout(renderVisitors, 700); }
@@ -629,6 +651,13 @@
     apply();
     reduce?.addEventListener?.('change', apply);
   })();
+
+  // ---------- back to MAX PAGE with a portal ----------
+  document.querySelectorAll('header a[href="../"]').forEach((a) => a.addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button || !window.MAXFX?.goTo) return;
+    e.preventDefault();
+    window.MAXFX.goTo('../', e, { title: 'MAX PAGE', sub: 'VOLVIENDO AL INICIO', arriveSub: 'BIENVENIDO DE VUELTA' });
+  }));
 
   // ---------- start ----------
   if (!window.supabase?.createClient) {
@@ -662,6 +691,8 @@
         const warning = left === 0 ? ' No quedan intentos: el próximo te bloqueará.' : left !== null ? ` Intentos restantes: ${left}.` : '';
         status((result.message || 'No se pudo iniciar sesión.') + warning, 'error');
         $('#password').value = '';
+        replay(loginPanel, 'denied');
+        FX.burstAt($('#password'), { count: 16, power: .9, colors: ['#ff5a6e', '#ff9aa8', '#ff2a4a'], ringColor: '#ff7a8a', ringColor2: '#ff2a4a' });
         return;
       }
       const { data, error } = await supabase.auth.setSession(result.session);
@@ -679,6 +710,7 @@
     clearInterval(visitorsTimer);
     if (presenceChannel) { await supabase.removeChannel(presenceChannel); presenceChannel = null; }
     await supabase.auth.signOut();
+    if (!FX.reduce && dashboard) { dashboard.classList.add('dash-out'); await new Promise((r) => setTimeout(r, 420)); dashboard.classList.remove('dash-out'); }
     showLogin('Sesión cerrada.', 'info');
   });
 
