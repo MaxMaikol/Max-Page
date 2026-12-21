@@ -1,42 +1,51 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090b18">
-  <meta name="description" content="MAX Page — tu espacio de herramientas digitales.">
-  <title>MAX Page</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080611"><meta name="description" content="MAX PAGE — herramientas digitales en un universo samurái futurista.">
+  <title>MAX PAGE — Future Samurai</title>
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icons/icon-192.png"><link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <div class="noise"></div><div class="ambient ambient-a"></div><div class="ambient ambient-b"></div><div class="ambient ambient-c"></div>
   <header class="topbar glass">
-    <a class="brand" href="./"><span class="brand-mark">M</span><span>MAX <b>Page</b><small>YOUR DIGITAL TOOLKIT</small></span></a>
-    <nav><a href="#tools">Herramientas</a><a href="#categories">Categorías</a><a href="admin/">Administrar</a></nav>
-    <button id="installBtn" class="button button-ghost hidden">Instalar app</button>
+    <a class="brand" href="./" aria-label="MAX PAGE inicio"><span class="brand-mark">M</span><span class="brand-name">MAX <b>PAGE</b><small>YOUR DIGITAL TOOLSPACE</small></span></a>
+    <nav><a class="nav-active" href="#home">Inicio</a><a href="#tools">Herramientas</a><a href="admin/" class="admin-link">Admin <span aria-hidden="true">⌑</span></a></nav>
+    <div class="online-pill"><i></i><span id="onlineCount">--</span> online</div>
+    <button id="installBtn" class="icon-button hidden" aria-label="Instalar MAX PAGE">↓</button>
   </header>
   <main>
-    <section class="hero">
-      <div class="eyebrow"><span class="pulse"></span> TU ESPACIO DIGITAL</div>
-      <h1>Todas tus herramientas.<br><span>Un solo lugar.</span></h1>
-      <p class="hero-copy">Un centro de herramientas creado por ti. Rápido, organizado y siempre a mano.</p>
-      <div class="search-wrap glass"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="Buscar una herramienta..." autocomplete="off"><kbd>BUSCAR</kbd></div>
-      <div class="hero-meta"><span id="toolCount">0 herramientas</span><span>·</span><span>MAX Page</span></div>
+    <section class="hero" id="home">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> DIGITAL TOOLS · NEXT GENERATION</div>
+        <h1>MAX <span>PAGE</span></h1>
+        <p class="hero-subtitle">Tus herramientas.<br><strong>Tu propio universo.</strong></p>
+        <p class="hero-description">Un espacio creado para explorar, crear y resolver. Todo lo que necesitas, reunido en un solo lugar.</p>
+        <a class="hero-cta" href="#tools">EXPLORAR HERRAMIENTAS <span>↘</span></a>
+        <div class="hero-coordinates"><span>MP // 001</span><span>EST. 2026</span><span>BUILT FOR CREATORS</span></div>
+      </div>
+      <div class="hero-art" aria-label="Ilustración de samurái futurista">
+        <div class="moon-ring"><div class="moon"></div><div class="ring ring-one"></div><div class="ring ring-two"></div></div>
+        <div class="samurai-aura"></div><div class="samurai-silhouette"><div class="samurai-horns"></div><div class="samurai-head"></div><div class="samurai-shoulders"></div><div class="samurai-body"></div><div class="samurai-sword"></div></div>
+        <div class="art-caption"><span>VOID WARRIOR</span><small>守護者 · DIGITAL GUARDIAN</small></div>
+        <span class="particle p1"></span><span class="particle p2"></span><span class="particle p3"></span><span class="particle p4"></span><span class="particle p5"></span><span class="particle p6"></span>
+      </div>
+      <div class="hero-bottom-line"><span></span><span>SCROLL TO DISCOVER</span><span></span></div>
     </section>
-    <section id="categories" class="section">
-      <div class="section-heading"><div><div class="eyebrow">EXPLORAR</div><h2>Categorías</h2></div><button id="allCategories" class="text-button">Ver todas</button></div>
-      <div id="categoryList" class="category-list"></div>
-    </section>
-    <section id="tools" class="section">
-      <div class="section-heading"><div><div class="eyebrow">TU COLECCIÓN</div><h2 id="listingTitle">Todas las herramientas</h2></div><div class="view-controls"><button id="favoritesToggle" class="button button-ghost">☆ Favoritos</button></div></div>
+
+    <section class="tools-section" id="tools">
+      <div class="section-top"><div><div class="eyebrow"><span class="eyebrow-line"></span> THE TOOL ARCHIVE</div><h2>Herramientas <span>para ti.</span></h2><p>Explora, elige y disfruta. Encuentra lo que necesitas.</p></div><div class="archive-count"><strong id="toolCount">00</strong><span>TOOLS<br>AVAILABLE</span></div></div>
+      <div class="filter-row" id="categoryList" aria-label="Filtrar herramientas"></div>
       <div id="toolGrid" class="tool-grid"></div>
-      <div id="emptyState" class="empty glass hidden"><div class="empty-icon">⌕</div><h3>No encontramos herramientas</h3><p>Prueba otra búsqueda o añade herramientas desde Administración.</p></div>
+      <div id="emptyState" class="empty glass hidden"><div class="empty-symbol">✳</div><h3>No hay herramientas aquí</h3><p>Pronto habrá nuevas herramientas disponibles.</p></div>
     </section>
-    <section class="callout glass"><div><div class="eyebrow">CRECE A TU MANERA</div><h2>¿Tienes una herramienta nueva?</h2><p>Añádela a tu colección desde el panel de administración.</p></div><a class="button button-primary" href="admin/">Abrir administración <span>↗</span></a></section>
+
+    <section class="feedback-section" id="feedback">
+      <div class="feedback-orbit" aria-hidden="true">✳</div>
+      <div class="feedback-copy"><div class="eyebrow"><span class="eyebrow-line"></span> COMMUNITY SIGNAL</div><h2>Tu opinión<br><span>mejora MAX.</span></h2><p>¿Encontraste un problema o tienes una idea? Déjame un comentario anónimo. Cada mensaje ayuda a mejorar las herramientas.</p><div class="privacy-note"><span>◈</span> No necesitas crear una cuenta ni compartir tu nombre.</div></div>
+      <form id="commentForm" class="feedback-form glass"><label for="commentType">TIPO DE MENSAJE</label><select id="commentType"><option value="idea">Idea o sugerencia</option><option value="bug">Reportar un problema</option><option value="tool">Problema con una herramienta</option><option value="other">Otro comentario</option></select><label for="commentTool">HERRAMIENTA (OPCIONAL)</label><select id="commentTool"><option value="">General / ninguna</option></select><label for="commentText">TU MENSAJE ANÓNIMO</label><textarea id="commentText" maxlength="1500" required placeholder="Cuéntame qué podría mejorar..."></textarea><div class="form-foot"><span id="commentStatus">MENSAJE ANÓNIMO · MAX 1500 CARACTERES</span><button type="submit" class="send-button">ENVIAR <span>↗</span></button></div></form>
+    </section>
   </main>
-  <footer><span class="brand-mini">M</span><span>MAX Page</span><span class="footer-right">Hecho para tus herramientas.</span></footer>
-  <script src="app.js"></script>
-</body>
-</html>
+  <footer><a class="footer-brand" href="#home"><span class="brand-mark">M</span> MAX PAGE</a><span class="footer-center">A DIGITAL SPACE FOR EVERY POSSIBILITY.</span><a class="back-top" href="#home">VOLVER ARRIBA ↑</a></footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="backend-config.js"></script><script src="app.js"></script>
+</body></html>

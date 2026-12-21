@@ -7,7 +7,8 @@
     "icon": "▤",
     "path": "tools/max-pdf/",
     "tags": "pdf documentos editor firma",
-    "color": "#9b7cff"
+    "color": "#9b7cff",
+    "image": "assets/tool-covers/max-pdf.svg"
   },
   {
     "id": "cv-builder",
@@ -17,16 +18,7 @@
     "icon": "📄",
     "path": "tools/cv-builder/",
     "tags": "curriculum vitae cv resume hebreo קורות חיים",
-    "color": "#4dd7e8"
-  },
-  {
-    "id": "next-tool",
-    "name": "Próxima herramienta",
-    "description": "Añade aquí tu siguiente herramienta HTML.",
-    "category": "Otros",
-    "icon": "✦",
-    "path": "tools/",
-    "tags": "nueva herramienta",
-    "color": "#f0abfc"
+    "color": "#4dd7e8",
+    "image": "assets/tool-covers/cv-builder.svg"
   }
 ]

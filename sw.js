@@ -1,11 +1,12 @@
 // MAX Page — service worker with reliable update handling.
 // Increase this version whenever the app shell or cache strategy changes.
-const CACHE = "max-page-v2";
+const CACHE = "max-page-v3";
 const CORE = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./backend-config.js",
   "./data/tools.json",
   "./manifest.webmanifest",
   "./assets/icons/icon-192.png",
