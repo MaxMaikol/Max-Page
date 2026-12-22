@@ -40,7 +40,12 @@
 
   function go(e) {
     var x = (e && e.clientX) || innerWidth / 2, y = (e && e.clientY) || 30;
-    if (viewerHome(x, y)) return;
+    if (framed) { if (viewerHome(x, y)) return; } // the MAX PAGE viewer asks about unsaved work itself
+    var unsaved = false;
+    try { unsaved = typeof window.maxpageUnsaved === "function" && window.maxpageUnsaved(); } catch (_) {}
+    if (unsaved && !confirm("Tienes cambios sin guardar. Si sales ahora se perderán. ¿Salir igualmente?")) return;
+    // leaving on purpose: no second warning from the page itself
+    window.maxpageUnsaved = function () { return false; };
     try { sessionStorage.setItem("maxpage-arrive", JSON.stringify({ t: Date.now(), title: "MAX PAGE", sub: "BIENVENIDO DE VUELTA", icon: "M" })); } catch (_) {}
     var nav = function () { try { (framed ? window.top : window).location.href = HOME; } catch (_) { location.href = HOME; } };
     if (reduce) { nav(); return; }

@@ -143,8 +143,13 @@ function closeViewer(animate = false) {
 }
 let returning = false;
 // "← INICIO": a portal covers the tool, the viewer closes underneath, the portal opens on the home page.
+// A tool can say it has unsaved work (window.maxpageUnsaved): ask before closing it.
+function toolHasUnsaved() {
+  try { const w = viewer?.querySelector("iframe")?.contentWindow; return !!(w && typeof w.maxpageUnsaved === "function" && w.maxpageUnsaved()); } catch { return false; }
+}
 function returnHome(e) {
   if (returning) return;
+  if (toolHasUnsaved() && !confirm("Tienes cambios sin guardar en esta herramienta. Si sales ahora se perderán. ¿Salir igualmente?")) return;
   returning = true;
   const btn = e?.currentTarget, r = btn?.getBoundingClientRect();
   const x = e && e.clientX ? e.clientX : r ? r.left + r.width / 2 : innerWidth / 2, y = e && e.clientY ? e.clientY : r ? r.top + r.height / 2 : 40;
