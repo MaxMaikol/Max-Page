@@ -273,14 +273,166 @@ function openToolFromHash() {
   const id = decodeURIComponent(m[1]);
   if (viewer && viewerToolIdOpen === id) return;
   const tool = catalog.find((t) => t.id === id && toolHref(t).startsWith("#tool="));
-  if (tool) { viewerToolIdOpen = id; openViewer(tool); }
+  if (!tool) return;
+  if (!siteUser && !readUser()) {
+    ensureUsername().then((ok) => {
+      if (!ok) { if (location.hash === "#tool=" + m[1]) history.replaceState(null, "", location.pathname + location.search); return; }
+      if (location.hash === "#tool=" + m[1] && !(viewer && viewerToolIdOpen === id)) { viewerToolIdOpen = id; openViewer(tool); }
+    });
+    return;
+  }
+  viewerToolIdOpen = id; openViewer(tool);
 }
 window.addEventListener("hashchange", openToolFromHash);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewer) returnHome(); });
 
+// ---------- Username ----------
+// Needed to use the tools. Saved in this browser with a private token (the server keeps only its hash);
+// forgotten after 30 days without visiting, here and on the server.
+const USER_KEY = "maxpage-user", USER_DAYS = 30;
+const USERNAME_RE = /^[\p{L}\p{N}](?:[\p{L}\p{N}._-]*[\p{L}\p{N}])?$/u;
+function readUser() {
+  try {
+    const u = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+    if (!u || typeof u.id !== "string" || typeof u.token !== "string" || typeof u.username !== "string") return null;
+    if (!u.seen || Date.now() - u.seen > USER_DAYS * 86400000) { localStorage.removeItem(USER_KEY); return null; }
+    return u;
+  } catch { return null; }
+}
+let siteUser = readUser();
+function saveUser(u) {
+  siteUser = { id: u.id, token: u.token, username: u.username, seen: Date.now() };
+  try { localStorage.setItem(USER_KEY, JSON.stringify(siteUser)); } catch { /* private mode: kept for this visit only */ }
+  renderUserChip();
+}
+function forgetUser() {
+  siteUser = null;
+  try { localStorage.removeItem(USER_KEY); } catch { /* ignore */ }
+  renderUserChip();
+}
+if (siteUser) saveUser(siteUser); // a visit counts as activity: the 30 days start again
+function renderUserChip() {
+  const chip = document.getElementById("userChip");
+  if (!chip) return;
+  chip.hidden = !siteUser;
+  const name = chip.querySelector("span");
+  if (name) name.textContent = siteUser ? siteUser.username : "";
+}
+document.getElementById("userChip")?.addEventListener("click", () => openUsernameGate({ rename: true }));
+renderUserChip();
+
+let gatePromise = null;
+// Resolves true when the visitor has a Username (asking for one first if needed).
+function ensureUsername() {
+  if (siteUser || readUser()) { siteUser = siteUser || readUser(); return Promise.resolve(true); }
+  return openUsernameGate();
+}
+const USERNAME_ERRORS = {
+  length: "El Username debe tener entre 3 y 20 caracteres.",
+  chars: "Usa solo letras, números, punto, guion o guion bajo (sin espacios), empezando y terminando por letra o número.",
+  reserved: "Ese nombre está reservado. Elige otro.",
+  taken: "Ese Username ya lo usa otra persona. Prueba con otro.",
+  too_many: "Se han creado demasiados Usernames desde tu conexión hoy. Inténtalo mañana.",
+  server: "No se pudo guardar ahora mismo. Inténtalo otra vez en unos segundos.",
+  offline: "No hay conexión con MAX PAGE. Revisa tu Internet e inténtalo otra vez.",
+};
+function openUsernameGate({ rename = false } = {}) {
+  if (gatePromise) return gatePromise;
+  gatePromise = new Promise((resolve) => {
+    const back = document.activeElement;
+    const g = document.createElement("div");
+    g.className = "ugate";
+    g.innerHTML = `<form class="ugate-card" role="dialog" aria-modal="true" aria-labelledby="ugateTitle" aria-describedby="ugateSub" novalidate>
+      <div class="ugate-badge" aria-hidden="true"><i></i><span>M</span></div>
+      <h2 id="ugateTitle"></h2>
+      <p id="ugateSub" class="ugate-sub"></p>
+      <label class="ugate-field"><span class="sr-status">Username</span><b aria-hidden="true">@</b><input name="username" maxlength="20" autocomplete="nickname" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Tu Username" required></label>
+      <p class="ugate-hint">3 a 20 caracteres: letras, números, punto, guion o guion bajo.</p>
+      <p class="ugate-error" role="alert" aria-live="assertive"></p>
+      <div class="ugate-actions"><button type="button" class="ugate-cancel" data-nofx>${rename ? "Cancelar" : "Ahora no"}</button><button type="submit" class="ugate-go">${rename ? "GUARDAR" : "ENTRAR"} <span aria-hidden="true">→</span></button></div>
+    </form>`;
+    const card = g.querySelector(".ugate-card"), input = g.querySelector("input"), err = g.querySelector(".ugate-error"), go = g.querySelector(".ugate-go");
+    if (rename) {
+      g.querySelector("h2").textContent = "Cambiar tu Username";
+      g.querySelector(".ugate-sub").textContent = "Elige otro nombre. El anterior quedará libre.";
+      input.value = siteUser?.username || "";
+    } else {
+      g.querySelector("h2").innerHTML = 'Hola, para usar las herramientas necesitas un <b>Username</b>';
+      g.querySelector(".ugate-sub").textContent = "Elígelo una vez: se guarda en este navegador y te reconoceremos cada vez que vuelvas. Si no entras en 30 días, se borra.";
+    }
+    document.body.appendChild(g);
+    document.documentElement.classList.add("ugate-open");
+    requestAnimationFrame(() => g.classList.add("is-open"));
+    setTimeout(() => { input.focus({ preventScroll: true }); if (rename) input.select(); }, reduceMotion?.matches ? 0 : 260);
+    let busy = false;
+    const close = (ok) => {
+      document.removeEventListener("keydown", onKey, true);
+      g.classList.remove("is-open"); g.classList.add("is-closing");
+      document.documentElement.classList.remove("ugate-open");
+      setTimeout(() => g.remove(), reduceMotion?.matches ? 0 : 320);
+      try { back?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+      gatePromise = null;
+      resolve(ok);
+    };
+    const fail = (msg) => {
+      err.textContent = msg;
+      card.classList.remove("ugate-shake"); void card.offsetWidth; card.classList.add("ugate-shake");
+      input.setAttribute("aria-invalid", "true");
+      input.focus({ preventScroll: true });
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!busy) close(false); }
+      else if (e.key === "Tab") { // keep the focus inside the window
+        const f = [...card.querySelectorAll("input,button")].filter((el) => !el.disabled);
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    g.addEventListener("pointerdown", (e) => { if (e.target === g && !busy) close(false); });
+    g.querySelector(".ugate-cancel").addEventListener("click", () => { if (!busy) close(false); });
+    input.addEventListener("input", () => { err.textContent = ""; input.removeAttribute("aria-invalid"); card.classList.remove("ugate-shake"); });
+    card.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      const name = input.value.normalize("NFC").trim();
+      if (name.length < 3 || name.length > 20) return fail(USERNAME_ERRORS.length);
+      if (!USERNAME_RE.test(name)) return fail(USERNAME_ERRORS.chars);
+      if (rename && siteUser && name === siteUser.username) return close(true);
+      if (!db) return fail(USERNAME_ERRORS.offline);
+      busy = true; go.disabled = true; card.classList.add("is-busy");
+      let data = null, error = null;
+      try {
+        ({ data, error } = await db.functions.invoke("visit", {
+          body: { action: "claim", username: name, visit_id: presence.visit, user: siteUser ? { id: siteUser.id, token: siteUser.token } : undefined },
+        }));
+      } catch (x) { error = x; }
+      busy = false; go.disabled = false; card.classList.remove("is-busy");
+      if (error || !data) return fail(USERNAME_ERRORS.offline);
+      if (!data.ok) return fail(USERNAME_ERRORS[data.error] || USERNAME_ERRORS.server);
+      saveUser({ id: data.user.id, token: data.token || siteUser?.token, username: data.user.username });
+      retrackPresence();
+      // Welcome!
+      card.classList.add("ugate-ok");
+      card.querySelector("h2").textContent = rename ? "Username cambiado" : "¡Bienvenido!";
+      card.querySelector(".ugate-sub").textContent = "";
+      const hello = document.createElement("p");
+      hello.className = "ugate-welcome";
+      hello.textContent = data.user.username;
+      card.querySelector(".ugate-sub").replaceWith(hello);
+      const r = card.getBoundingClientRect();
+      window.maxBurst?.(r.left + r.width / 2, r.top + r.height / 2, { count: 60, power: 2, ring: 110, stars: true });
+      setTimeout(() => close(true), reduceMotion?.matches ? 500 : 1100);
+    });
+  });
+  return gatePromise;
+}
+
 // ---------- visitors online ----------
 // Each tab registers its visit on the server (IP and place are read there, never from the browser),
 // then joins the live presence channel with that visit id so the admin can see who is online.
+const presence = { channel: null, visit: null, subscribed: false };
 async function registerVisit() {
   let id = null;
   try { id = sessionStorage.getItem("maxpage-visit"); } catch { /* ignore */ }
@@ -288,27 +440,42 @@ async function registerVisit() {
     let timezone = "";
     try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { /* ignore */ }
     const { data, error } = await db.functions.invoke("visit", {
-      body: { visit_id: id, client: { timezone, language: navigator.language || "", screen: `${screen.width}x${screen.height}`, page: location.pathname } },
+      body: {
+        visit_id: id,
+        user: siteUser ? { id: siteUser.id, token: siteUser.token } : undefined,
+        client: { timezone, language: navigator.language || "", screen: `${screen.width}x${screen.height}`, page: location.pathname },
+      },
     });
     if (!error && data?.visit_id) {
       id = data.visit_id;
       try { sessionStorage.setItem("maxpage-visit", id); } catch { /* ignore */ }
+      // The server no longer knows this Username (unused for 30 days, or removed): ask again next time.
+      if (data.user_status === "unknown" && siteUser) forgetUser();
+      else if (data.user_status === "ok" && data.user && siteUser) saveUser({ ...siteUser, username: data.user.username });
     }
   } catch (error) { console.warn("MAX PAGE visit:", error); }
   return id;
 }
+function presencePayload() {
+  return { online_at: presence.since, visit: presence.visit, username: siteUser?.username || null };
+}
+function retrackPresence() {
+  if (presence.channel && presence.subscribed) presence.channel.track(presencePayload()).catch(() => {});
+}
 async function initPresence() {
   const out = $("#onlineCount");
   if (!db) { out.textContent = "—"; return; }
-  const visit = await registerVisit();
+  presence.visit = await registerVisit();
+  presence.since = new Date().toISOString();
   const channel = db.channel("max-page-presence", { config: { presence: { key: crypto.randomUUID() } } });
+  presence.channel = channel;
   channel.on("presence", { event: "sync" }, () => {
     const n = String(Object.keys(channel.presenceState()).length);
     if (out.textContent !== n) { out.textContent = n; out.classList.remove("bump"); void out.offsetWidth; out.classList.add("bump"); }
   });
   channel.subscribe(async (status) => {
-    if (status === "SUBSCRIBED") await channel.track({ online_at: new Date().toISOString(), visit });
-    else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { console.warn("Presence unavailable:", status); out.textContent = "—"; }
+    if (status === "SUBSCRIBED") { presence.subscribed = true; await channel.track(presencePayload()); }
+    else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { presence.subscribed = false; console.warn("Presence unavailable:", status); out.textContent = "—"; }
   });
   window.addEventListener("pagehide", () => db.removeChannel(channel), { once: true });
 }
@@ -535,6 +702,11 @@ document.getElementById("toolGrid").addEventListener("click", (e) => {
   const card = e.target.closest(".tool-card"), link = card?.querySelector(".open-link");
   if (!card || !link) return;
   const onLink = e.target.closest(".open-link");
+  if (!siteUser && !readUser()) { // a Username is needed first; then the tool opens as usual
+    e.preventDefault();
+    ensureUsername().then((ok) => { if (ok) launchTool(card, link, null); });
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
     e.preventDefault();
     window.open(link.dataset.direct ? new URL(link.dataset.direct, location.href).href : link.href, "_blank", "noopener");

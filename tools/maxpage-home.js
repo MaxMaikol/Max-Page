@@ -9,6 +9,22 @@
   var framed = window.top !== window;
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // A Username is needed to use the tools. Opened on its own without one: go to MAX PAGE, which asks for it
+  // and then opens this same tool. (Inside the MAX PAGE viewer the Username was already asked for.)
+  if (!framed) {
+    var hasUser = true;
+    try {
+      var u = JSON.parse(localStorage.getItem("maxpage-user") || "null");
+      hasUser = !!(u && u.id && u.token && u.username && u.seen && Date.now() - u.seen <= 30 * 86400000);
+    } catch (e) { hasUser = true; /* storage blocked: never lock the tool */ }
+    var m = location.pathname.match(/\/tools\/([^\/]+)\//);
+    if (!hasUser && m) {
+      document.documentElement.style.visibility = "hidden";
+      location.replace(HOME + "#tool=" + encodeURIComponent(m[1]));
+      return;
+    }
+  }
+
   function isHomeLink(a) {
     if (!a || !a.getAttribute("href")) return false;
     var u = String(a.href || "").replace(/[?#].*$/, "");

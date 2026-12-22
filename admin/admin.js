@@ -119,9 +119,13 @@
     loadSecurity();
     loadNotifications();
     ensureVisitorsPanel();
+    ensureHistoryPanels();
     startPresence();
+    loadWeek(); loadUsers();
     clearInterval(visitorsTimer);
     visitorsTimer = setInterval(renderVisitors, 30000);
+    clearInterval(historyTimer);
+    historyTimer = setInterval(() => { loadWeek(); loadUsers(); }, 60000);
     clearInterval(securityTimer);
     securityTimer = setInterval(loadSecurity, 60000);
   }
@@ -560,7 +564,7 @@
   }
 
   // ---------- who is online (below the access attempts) ----------
-  let visitorsTimer = null;
+  let visitorsTimer = null, historyTimer = null;
   function ensureVisitorsPanel() {
     let list = $('#visitorsList');
     if (list) return list;
@@ -592,7 +596,8 @@
     let unknown = 0;
     for (const e of entries) {
       if (typeof e.visit === 'string' && /^[0-9a-f-]{36}$/i.test(e.visit)) {
-        const cur = byVisit.get(e.visit) || { tabs: 0, since: e.online_at };
+        const cur = byVisit.get(e.visit) || { tabs: 0, since: e.online_at, username: null };
+        if (typeof e.username === 'string' && e.username) cur.username = e.username.slice(0, 20);
         cur.tabs += 1;
         if (e.online_at && (!cur.since || e.online_at < cur.since)) cur.since = e.online_at;
         byVisit.set(e.visit, cur);
@@ -604,7 +609,7 @@
     let rows = [];
     if (byVisit.size) {
       const { data, error } = await supabase.from('visits')
-        .select('id,created_at,ip,country,region,city,isp,user_agent,language,timezone,screen,page')
+        .select('id,created_at,ip,country,region,city,isp,user_agent,language,timezone,screen,page,username')
         .in('id', [...byVisit.keys()].slice(0, 200));
       if (error) { list.textContent = 'No se pudieron cargar los conectados: ' + readableError(error); return; }
       rows = (data || []).sort((a, b) => (byVisit.get(a.id).since || '').localeCompare(byVisit.get(b.id).since || ''));
@@ -616,12 +621,136 @@
       const place = [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Ubicación desconocida';
       const extra = [v.language && `Idioma: ${escapeHtml(v.language)}`, v.timezone && `Zona horaria: ${escapeHtml(v.timezone)}`, v.screen && `Pantalla: ${escapeHtml(v.screen)}`, live.tabs > 1 && `${live.tabs} pestañas`].filter(Boolean).join(' · ');
       return `<article class="admin-item visitor-row"><div class="admin-thumb" aria-hidden="true">${isMobileUa(v.user_agent || '') ? '📱' : '💻'}</div><div class="grow">
-        <strong>${escapeHtml(describeDevice(v.user_agent || ''))} · conectado ${timeAgo(since)}</strong>
+        <strong>${userBadge(live.username || v.username)} ${escapeHtml(describeDevice(v.user_agent || ''))} · conectado ${timeAgo(since)}</strong>
         <p style="margin:4px 0;font-size:11px">IP: <b>${escapeHtml(v.ip || 'desconocida')}</b> · ${escapeHtml(place)}${v.isp ? ` · ${escapeHtml(v.isp)}` : ''}</p>
         <small title="${escapeHtml(v.user_agent || '')}">Desde las ${since.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${extra ? ' · ' + extra : ''}</small>
       </div></article>`;
     }).join('') + (unknown ? `<p class="hint">${unknown === 1 ? '1 conexión' : `${unknown} conexiones`} sin datos todavía (se están registrando o usan una versión antigua de la página).</p>` : '');
     animateList(list);
+    renderWeek(); renderUsers();
+  }
+  function userBadge(name) {
+    return name ? `<span class="user-badge">👤 ${escapeHtml(name)}</span>` : '<span class="user-badge none">Sin Username</span>';
+  }
+  function onlineNow() {
+    const visits = new Set(), users = new Set();
+    if (presenceChannel) for (const e of Object.values(presenceChannel.presenceState()).flat()) {
+      if (typeof e.visit === 'string') visits.add(e.visit);
+      if (typeof e.username === 'string' && e.username) users.add(e.username.toLowerCase());
+    }
+    return { visits, users };
+  }
+  const fmtDate = (d) => new Date(d).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const placeOf = (v) => [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Ubicación desconocida';
+  function matches(q, ...fields) { return !q || fields.some((f) => String(f || '').toLowerCase().includes(q)); }
+
+  // ---------- everyone who visited in the last 7 days ----------
+  let weekRows = [], weekError = '';
+  function ensureHistoryPanels() {
+    if ($('#weekList')) return;
+    const layout = $('#dashboard .admin-layout');
+    if (!layout) return;
+    ensureVisitorsPanel();
+    const week = document.createElement('div');
+    week.className = 'admin-panel glass';
+    week.style.gridColumn = '1 / -1';
+    week.innerHTML = `<h2>Visitas de los últimos 7 días <small id="weekCount" class="hint"></small></h2>
+      <p class="hint">Todas las visitas a la página pública de esta semana, la más reciente primero: Username, dispositivo, IP, ubicación aproximada, proveedor, cuándo llegó y cuándo se le vio por última vez. Se borran solas a los 7 días.</p>
+      <input id="weekFilter" class="admin-filter" type="search" placeholder="Buscar por Username, IP, ciudad, país o dispositivo…" autocomplete="off">
+      <div id="weekList" class="admin-scroll"><p class="hint">Cargando…</p></div>`;
+    layout.appendChild(week);
+    const users = document.createElement('div');
+    users.className = 'admin-panel glass';
+    users.style.gridColumn = '1 / -1';
+    users.innerHTML = `<h2>Usernames <small id="usersCount" class="hint"></small></h2>
+      <p class="hint">Cada persona que ha elegido un Username: cuándo lo creó, su última visita, cuántas visitas lleva, IP, ubicación y dispositivo. Un Username que no vuelve en 30 días se borra solo y queda libre. Si lo borras tú, a esa persona se le pedirá uno nuevo.</p>
+      <input id="usersFilter" class="admin-filter" type="search" placeholder="Buscar Username, IP o ciudad…" autocomplete="off">
+      <div id="usersList" class="admin-scroll"><p class="hint">Cargando…</p></div>`;
+    layout.appendChild(users);
+    $('#weekFilter').addEventListener('input', renderWeek);
+    $('#usersFilter').addEventListener('input', renderUsers);
+  }
+  async function loadWeek() {
+    ensureHistoryPanels();
+    const { data, error } = await supabase.from('visits')
+      .select('id,created_at,last_seen,ip,country,region,city,isp,user_agent,language,timezone,screen,page,username')
+      .gt('last_seen', new Date(Date.now() - 7 * 86400000).toISOString())
+      .order('last_seen', { ascending: false }).limit(1000);
+    weekError = error ? readableError(error) : '';
+    weekRows = data || [];
+    renderWeek();
+  }
+  function renderWeek() {
+    const list = $('#weekList');
+    if (!list) return;
+    if (weekError) { list.textContent = 'No se pudieron cargar las visitas: ' + weekError; return; }
+    const q = ($('#weekFilter')?.value || '').trim().toLowerCase();
+    const live = onlineNow();
+    const rows = weekRows.filter((v) => matches(q, v.username, v.ip, v.city, v.region, v.country, v.isp, describeDevice(v.user_agent || '')));
+    const people = new Set(weekRows.map((v) => v.username ? 'u:' + v.username.toLowerCase() : 'ip:' + v.ip)).size;
+    const named = new Set(weekRows.filter((v) => v.username).map((v) => v.username.toLowerCase())).size;
+    const count = $('#weekCount');
+    if (count) count.textContent = `· ${weekRows.length} ${weekRows.length === 1 ? 'visita' : 'visitas'} · ~${people} ${people === 1 ? 'persona' : 'personas'} · ${named} con Username`;
+    if (!weekRows.length) { list.innerHTML = '<p class="hint">Todavía no hay visitas esta semana.</p>'; return; }
+    if (!rows.length) { list.innerHTML = '<p class="hint">Ninguna visita coincide con la búsqueda.</p>'; return; }
+    list.innerHTML = rows.slice(0, 400).map((v) => {
+      const on = live.visits.has(v.id);
+      const extra = [v.language && `Idioma: ${escapeHtml(v.language)}`, v.timezone && `Zona: ${escapeHtml(v.timezone)}`, v.screen && `Pantalla: ${escapeHtml(v.screen)}`].filter(Boolean).join(' · ');
+      return `<article class="admin-item visitor-row${on ? ' is-online' : ''}"><div class="admin-thumb" aria-hidden="true">${isMobileUa(v.user_agent || '') ? '📱' : '💻'}</div><div class="grow">
+        <strong>${userBadge(v.username)} ${escapeHtml(describeDevice(v.user_agent || ''))}${on ? ' <span class="online-tag"><i></i>ONLINE</span>' : ''}</strong>
+        <p style="margin:4px 0;font-size:11px">IP: <b>${escapeHtml(v.ip || 'desconocida')}</b> · ${escapeHtml(placeOf(v))}${v.isp ? ` · ${escapeHtml(v.isp)}` : ''}</p>
+        <small title="${escapeHtml(v.user_agent || '')}">Llegó ${fmtDate(v.created_at)} · última vez ${on ? 'ahora' : timeAgoLong(new Date(v.last_seen))}${extra ? ' · ' + extra : ''}</small>
+      </div></article>`;
+    }).join('') + (rows.length > 400 ? `<p class="hint">Mostrando 400 de ${rows.length}. Usa la búsqueda para encontrar el resto.</p>` : '');
+    animateList(list);
+  }
+  function timeAgoLong(date) {
+    const m = Math.max(0, Math.round((Date.now() - date.getTime()) / 60000));
+    if (m < 60 * 24) return timeAgo(date);
+    const d = Math.floor(m / 1440);
+    return `hace ${d} ${d === 1 ? 'día' : 'días'}`;
+  }
+
+  // ---------- Usernames ----------
+  let userRows = [], usersError = '';
+  async function loadUsers() {
+    ensureHistoryPanels();
+    const { data, error } = await supabase.from('site_users')
+      .select('id,username,created_at,last_seen,visits,last_ip,country,region,city,isp,user_agent')
+      .order('last_seen', { ascending: false }).limit(1000);
+    usersError = error ? readableError(error) : '';
+    userRows = data || [];
+    renderUsers();
+  }
+  function renderUsers() {
+    const list = $('#usersList');
+    if (!list) return;
+    if (usersError) { list.textContent = 'No se pudieron cargar los Usernames: ' + usersError; return; }
+    const q = ($('#usersFilter')?.value || '').trim().toLowerCase();
+    const live = onlineNow();
+    const rows = userRows.filter((u) => matches(q, u.username, u.last_ip, u.city, u.region, u.country, u.isp));
+    const onlineCount = userRows.filter((u) => live.users.has(u.username.toLowerCase())).length;
+    const count = $('#usersCount');
+    if (count) count.textContent = `· ${userRows.length} ${userRows.length === 1 ? 'Username' : 'Usernames'} · ${onlineCount} online ahora`;
+    if (!userRows.length) { list.innerHTML = '<p class="hint">Todavía nadie ha elegido un Username.</p>'; return; }
+    if (!rows.length) { list.innerHTML = '<p class="hint">Ningún Username coincide con la búsqueda.</p>'; return; }
+    list.innerHTML = rows.slice(0, 400).map((u) => {
+      const on = live.users.has(u.username.toLowerCase());
+      const expires = new Date(new Date(u.last_seen).getTime() + 30 * 86400000);
+      return `<article class="admin-item visitor-row${on ? ' is-online' : ''}"><div class="admin-thumb user-avatar" aria-hidden="true">${escapeHtml((u.username[0] || '?').toUpperCase())}</div><div class="grow">
+        <strong>${userBadge(u.username)}${on ? ' <span class="online-tag"><i></i>ONLINE</span>' : ''} <span class="visit-count">· ${Number(u.visits) || 1} ${Number(u.visits) === 1 ? 'visita' : 'visitas'}</span></strong>
+        <p style="margin:4px 0;font-size:11px">Última IP: <b>${escapeHtml(u.last_ip || 'desconocida')}</b> · ${escapeHtml(placeOf(u))}${u.isp ? ` · ${escapeHtml(u.isp)}` : ''} · ${escapeHtml(describeDevice(u.user_agent || ''))}</p>
+        <small>Creado ${fmtDate(u.created_at)} · última visita ${on ? 'ahora' : timeAgoLong(new Date(u.last_seen))} · se borra el ${expires.toLocaleDateString()} si no vuelve</small>
+      </div><button type="button" class="danger-button" data-user-delete="${escapeHtml(u.id)}" data-user-name="${escapeHtml(u.username)}">Borrar</button></article>`;
+    }).join('');
+    animateList(list);
+    list.querySelectorAll('[data-user-delete]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm(`¿Borrar el Username “${b.dataset.userName}”? Quedará libre y a esa persona se le pedirá uno nuevo la próxima vez que abra una herramienta.`)) return;
+      b.disabled = true;
+      const { error } = await supabase.from('site_users').delete().eq('id', b.dataset.userDelete);
+      if (error) { alert('No se pudo borrar: ' + readableError(error)); b.disabled = false; return; }
+      loadUsers(); loadWeek();
+    }));
   }
   let renderVisitorsSoon = null;
   function scheduleVisitors() { clearTimeout(renderVisitorsSoon); renderVisitorsSoon = setTimeout(renderVisitors, 700); }
@@ -707,7 +836,7 @@
 
   $('#logoutBtn')?.addEventListener('click', async () => {
     clearInterval(securityTimer);
-    clearInterval(visitorsTimer);
+    clearInterval(visitorsTimer); clearInterval(historyTimer);
     if (presenceChannel) { await supabase.removeChannel(presenceChannel); presenceChannel = null; }
     await supabase.auth.signOut();
     if (!FX.reduce && dashboard) { dashboard.classList.add('dash-out'); await new Promise((r) => setTimeout(r, 420)); dashboard.classList.remove('dash-out'); }
