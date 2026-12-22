@@ -3,7 +3,7 @@ const config = window.MAX_PAGE_CONFIG || {};
 const backendReady = Boolean(config.supabaseUrl && config.supabaseAnonKey && window.supabase);
 const db = backendReady ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey) : null;
 let catalog = [], selectedCategory = "Todas", favoritesOnly = false, deferredPrompt = null;
-const categoryIcons = { PDF: "▤", Imágenes: "▧", Vídeo: "▶", Gaming: "🎮", Utilidades: "✦", Finanzas: "◎", Otros: "◇" };
+const categoryIcons = { PDF: "▤", Imágenes: "▧", Vídeo: "▶", Gaming: "🎮", Utilidades: "✦", Finanzas: "◎", Audio: "♫", Otros: "◇" };
 const STORAGE_MARK = "/storage/v1/object/public/";
 
 function esc(value = "") {

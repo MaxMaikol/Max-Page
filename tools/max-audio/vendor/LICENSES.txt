@@ -1,0 +1,8 @@
+Librerías y tipografías incluidas
+
+FFmpeg.wasm core 0.13.0 - GPL-2.0-or-later. Se distribuye sin cambios (solo comprimido con gzip).
+  Código fuente: https://github.com/ffmpegwasm/ffmpeg.wasm  y  https://ffmpeg.org
+  Si redistribuyes o vendes la aplicación, revisa las condiciones de la GPL.
+RNNoise (@shiguredo/rnnoise-wasm 2025.1.5) - Apache-2.0; RNNoise original - BSD 3-Clause (Xiph.Org, Jean-Marc Valin)
+JSZip 3.10.2 - MIT (Stuart Knightley y otros)
+Space Grotesk, Manrope, DM Mono y Heebo - SIL Open Font License 1.1

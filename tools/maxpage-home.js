@@ -76,8 +76,10 @@
     st.textContent = css;
     document.head.appendChild(st);
     if (framed) return; // the MAX PAGE viewer already has its own "← INICIO" button
-    var own = Array.prototype.some.call(document.querySelectorAll("a"), isHomeLink);
-    if (own) return;
+    var hasOwn = function () {
+      return Array.prototype.some.call(document.querySelectorAll("a"), function (a) { return isHomeLink(a) && !a.classList.contains("maxpage-home"); });
+    };
+    if (hasOwn()) return;
     var b = document.createElement("a");
     b.href = HOME;
     b.className = "maxpage-home";
@@ -91,6 +93,12 @@
     };
     document.addEventListener("focusin", typing);
     document.addEventListener("focusout", function () { setTimeout(typing, 0); });
+    // Tools that draw their own "MAX PAGE" link after loading: once it shows up, our button is not needed.
+    if (window.MutationObserver) {
+      var mo = new MutationObserver(function () { if (hasOwn()) { b.remove(); mo.disconnect(); } });
+      mo.observe(document.body, { childList: true, subtree: true });
+      setTimeout(function () { mo.disconnect(); }, 15000);
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setup); else setup();
 })();

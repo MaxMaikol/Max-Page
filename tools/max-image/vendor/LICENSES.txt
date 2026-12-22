@@ -1,0 +1,17 @@
+Librerías, modelos y tipografías incluidas
+
+Fabric.js 6.9.1 - MIT
+Cropper.js 1.7.0 - MIT
+UPNG.js 2.1.0 - MIT; pako 2 - MIT y Zlib
+ONNX Runtime Web 1.31.1 - MIT (Microsoft)
+Tesseract.js 7 y Tesseract Core - Apache-2.0; datos spa, eng, heb - Apache-2.0
+JSZip 3.10.2 - MIT (Stuart Knightley y otros)
+Space Grotesk, Manrope, DM Mono y Heebo - SIL Open Font License 1.1
+
+Modelos
+silueta (U2-Net, distribuido por rembg) - Apache-2.0 / MIT
+  https://github.com/xuebinqin/U-2-Net  https://github.com/danielgatis/rembg
+MI-GAN (Picsart AI Research) - MIT. Convertido a ONNX con pesos de 8 bits.
+  https://github.com/Picsart-AI-Research/MI-GAN
+Real-ESRGAN general x4v3 - BSD 3-Clause, Copyright (c) 2021, Xintao Wang. Convertido a ONNX con pesos de 16 bits.
+  https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE

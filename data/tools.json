@@ -75,5 +75,27 @@
     "tags": "horas salario nomina israel trabajo שכר שעות",
     "color": "#9b7cff",
     "image": "tools/max-worktime/assets/cover.svg"
+  },
+  {
+    "id": "max-image",
+    "name": "MAX IMAGE",
+    "description": "Editor de imágenes con capas, filtros, IA local, compresor, conversor y OCR.",
+    "category": "Imágenes",
+    "icon": "◈",
+    "path": "tools/max-image/",
+    "tags": "imagen foto editor filtros capas ia ocr comprimir convertir",
+    "color": "#fb923c",
+    "image": "assets/tool-covers/max-image.svg"
+  },
+  {
+    "id": "max-audio",
+    "name": "MAX AUDIO",
+    "description": "Estudio de audio multipista con efectos, grabadora, limpieza de voz y conversor.",
+    "category": "Audio",
+    "icon": "♫",
+    "path": "tools/max-audio/",
+    "tags": "audio sonido voz podcast grabar mp3 efectos",
+    "color": "#facc15",
+    "image": "assets/tool-covers/max-audio.svg"
   }
 ]
