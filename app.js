@@ -236,7 +236,7 @@ async function openViewer(tool) {
     // A tool hosted in this same repository: load its page directly (same site, works like visiting it).
     const frame = document.createElement("iframe");
     frame.title = tool.name;
-    frame.allow = "clipboard-read; clipboard-write; fullscreen";
+    frame.allow = "clipboard-read; clipboard-write; fullscreen; microphone";
     frame.style.cssText = "width:100%;height:100%;border:0;background:#080611";
     frame.addEventListener("load", () => markReady(), { once: true });
     frame.src = direct;
