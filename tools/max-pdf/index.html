@@ -147,16 +147,40 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #busy{position:fixed;inset:0;display:grid;place-items:center;background:#0e0b16cc;z-index:40}
 #busy div{width:46px;height:46px;border-radius:50%;border:4px solid var(--s3);border-top-color:var(--led);animation:spin .8s linear infinite}
+#busy{grid-template-rows:auto auto;align-content:center;gap:14px}
+#busyMsg{margin:0;font-size:14px;color:var(--ink);text-align:center;min-height:1em}
+#fmts{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+#fmts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;height:auto;min-height:62px;padding:10px 12px;text-align:left;border-radius:14px}
+#fmts button b{font-size:15px;letter-spacing:.3px}
+#fmts button small{font-size:11.5px;color:var(--dim);line-height:1.3}
+#fmts button[aria-checked="true"]{background:var(--ac);border-color:var(--led);box-shadow:0 0 18px #7c3aed66}
+#fmts button[aria-checked="true"] small{color:#efe4ff}
+.dlopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 12px}
+.sheet select{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--s2);color:var(--ink);padding:0 10px;font:inherit}
+.dlhint{color:var(--dim);font-size:13px;margin:10px 0 0;min-height:1.2em}
 @keyframes spin{to{transform:rotate(1turn)}}
 </style>
 <div id="scrim"></div>
 
 <section class="sheet" id="shMenu" aria-label="Archivo">
   <h2>Archivo</h2>
-  <div class="row"><button class="pri" id="mSave">Guardar PDF</button><button id="mOpen">Abrir otro</button><button id="mMerge">Añadir PDF al final</button></div>
+  <div class="row"><button class="pri" id="mSave">Descargar…</button><button id="mOpen">Abrir otro</button><button id="mMerge">Añadir PDF al final</button></div>
   <div class="row"><button id="mPages">Páginas</button><button id="mForms">Formularios</button><button id="mImgs">Fotos a PDF</button></div>
-  <label>Nombre del archivo</label><input id="saveName" type="text" value="documento.pdf">
-  <p style="color:var(--dim);font-size:13px;margin:12px 0 0">Para editar el texto original del PDF, OCR, redacción segura, firma digital y conversión a Word/Excel usa MAX PDF STUDIO en Windows. Aquí todo se procesa en tu dispositivo, sin subir archivos.</p>
+  <p style="color:var(--dim);font-size:13px;margin:12px 0 0">Todo se procesa en tu dispositivo, sin subir archivos. Para editar el texto original del PDF, OCR, redacción segura o firma digital usa MAX PDF STUDIO en Windows.</p>
+</section>
+
+<section class="sheet" id="shSave" aria-label="Descargar">
+  <h2>Descargar</h2>
+  <label for="saveName">Nombre del archivo</label><input id="saveName" type="text" value="documento" autocomplete="off" spellcheck="false">
+  <label>Formato</label>
+  <div id="fmts" role="radiogroup" aria-label="Formato"></div>
+  <div class="dlopts">
+    <div><label for="dlPages">Páginas</label><select id="dlPages"><option value="all">Todas</option><option value="current">Solo la que estoy viendo</option><option value="custom">Elegir páginas…</option></select></div>
+    <div id="dlRangeBox" class="hidden"><label for="dlRange">Cuáles (ej. 1-3, 5)</label><input id="dlRange" type="text" inputmode="numeric" placeholder="1-3, 5" autocomplete="off"></div>
+    <div id="dlDpiBox"><label for="dlDpi">Calidad de imagen</label><select id="dlDpi"><option value="110">Normal · archivo ligero</option><option value="170" selected>Buena</option><option value="300">Alta · para imprimir</option></select></div>
+  </div>
+  <p id="dlHint" class="dlhint"></p>
+  <div class="row"><button id="dlCancel">Cancelar</button><button class="pri" id="dlGo">⬇ Descargar</button></div>
 </section>
 
 <section class="sheet" id="shText" aria-label="Texto">
@@ -188,7 +212,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 </section>
 
 <div id="toast" role="status"></div>
-<div id="busy" class="hidden"><div></div></div>
+<div id="busy" class="hidden"><div></div><p id="busyMsg" aria-live="polite"></p></div>
 <input id="fileIn" type="file" accept="application/pdf,.pdf" class="hidden">
 <input id="mergeIn" type="file" accept="application/pdf,.pdf" class="hidden">
 <input id="imgIn" type="file" accept="image/*" class="hidden">
@@ -264,7 +288,7 @@ const ICONS = {
 };
 const TOOLS = [
   ['pan','Desplazar'],['select','Editar'],['pen','Lápiz'],['marker','Marcador'],['eraser','Borrador'],['text','Texto'],['rect','Rectángulo'],['ellipse','Elipse'],['arrow','Flecha'],
-  ['sign','Firma'],['image','Imagen'],['cover','Tapar'],['pages','Páginas'],['zoomin','Acercar'],['zoomout','Alejar'],['save','Guardar']
+  ['sign','Firma'],['image','Imagen'],['cover','Tapar'],['pages','Páginas'],['zoomin','Acercar'],['zoomout','Alejar'],['save','Descargar']
 ];
 const COLORS = ['#111111','#ffffff','#e11d48','#f97316','#facc15','#22c55e','#06b6d4','#2563eb','#7c3aed','#ec4899'];
 
@@ -317,7 +341,7 @@ async function loadBytes(bytes, name, keepHistory){
     if (!keepHistory){ st.hist=[]; st.fut=[]; st.items=[]; st.pick=null; st.dirty=false; }
     $('empty').classList.add('hidden');
     $('fname').textContent = st.name;
-    if (!keepHistory) $('saveName').value = st.name.replace(/\.pdf$/i,'') + '.pdf';
+    if (!keepHistory) $('saveName').value = st.name.replace(/\.pdf$/i,'');
     await buildPages(); updateTop(); updateHud();
   } catch(e){ toast('No se pudo abrir el PDF. Comprueba que no esté dañado, vacío o protegido.'); console.error(e); }
   finally { busy(false); }
@@ -825,43 +849,227 @@ $('fOk').onclick=()=>{ const vals=[...$('fields').querySelectorAll('[data-i]')].
     vals.forEach(([i,v])=>{ const f=fs[i], t=kindOf(f); try{ if(t==='PDFTextField') f.setText(String(v)); else if(t==='PDFCheckBox') v?f.check():f.uncheck(); else if(v) f.select(v); }catch(e){} });
     d.getForm().updateFieldAppearances(font); },'Formulario rellenado'); };
 
-// ------------------------------------------------------------------ saving (the elements stay editable afterwards)
+// ------------------------------------------------------------------ downloading in several formats (always a real download, never the share menu)
 let downloads = null;
 (async()=>{ try{ downloads = await window.claude?.use?.('downloads'); }catch{ downloads=null; } })();
-async function save(){
-  if (!st.bytes) { toast('Primero abre o crea un PDF'); return; }
-  let name = ($('saveName').value||'documento.pdf').trim().replace(/[\\/:*?"<>|]/g,'_');
-  if (!name) name='documento.pdf';
-  if (!/\.pdf$/i.test(name)) name+='.pdf';
-  let bytes;
-  busy(true);
-  try { bytes = await exportBytes(); } catch(e){ busy(false); toast('Error al preparar el PDF: ' + (e.message||e)); console.error(e); return; }
-  busy(false);
-  const blob = new Blob([bytes], { type:'application/pdf' });
-  const done = msg => { st.dirty = false; toast(msg); };
-  // En móviles compatibles abre el menú nativo para guardar o compartir directamente por WhatsApp.
-  try {
-    const file = new File([blob], name, { type:'application/pdf', lastModified:Date.now() });
-    if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
-      await navigator.share({ files:[file], title:name });
-      done('PDF listo para compartir o guardar');
+const FORMATS = [
+  { id:'pdf',  name:'PDF',          sub:'Con todos tus cambios', ext:'pdf' },
+  { id:'png',  name:'PNG',          sub:'Imagen sin pérdida',     ext:'png' },
+  { id:'jpg',  name:'JPEG',         sub:'Imagen ligera',          ext:'jpg' },
+  { id:'zip',  name:'ZIP',          sub:'PDF + cada página en PNG', ext:'zip' },
+  { id:'docx', name:'Word',         sub:'Páginas idénticas (.docx)', ext:'docx' },
+  { id:'docxText', name:'Word · texto', sub:'Texto editable (.docx)', ext:'docx' },
+  { id:'txt',  name:'Texto',        sub:'Solo el texto (.txt)',   ext:'txt' },
+];
+st.dlFormat = 'pdf';
+try { const f = localStorage.getItem('maxpdf.dlFormat'); if (FORMATS.some(x=>x.id===f)) st.dlFormat = f; } catch {}
+$('fmts').innerHTML = FORMATS.map(f=>`<button type="button" role="radio" data-f="${f.id}"><b>${f.name}</b><small>${f.sub}</small></button>`).join('');
+$('fmts').onclick = e=>{ const b = e.target.closest('button'); if (!b) return; st.dlFormat = b.dataset.f; try { localStorage.setItem('maxpdf.dlFormat', st.dlFormat); } catch {} paintSave(); };
+$('dlPages').onchange = paintSave; $('dlRange').oninput = paintSave;
+$('dlCancel').onclick = ()=>sheet(null,false);
+$('dlGo').onclick = ()=>doDownload();
+function baseName(){ return (($('saveName').value||'documento').trim().replace(/\.(pdf|png|jpe?g|zip|docx|txt)$/i,'').replace(/[\\/:*?"<>|]+/g,'_').trim()) || 'documento'; }
+function currentPage(){ // the page that fills most of the screen
+  const mid = view.scrollTop + view.clientHeight/2; let best = 0, d = Infinity;
+  st.slots.forEach(s=>{ const c = s.div.offsetTop + s.div.offsetHeight/2, x = Math.abs(c-mid); if (x<d){ d=x; best=s.i; } });
+  return best;
+}
+function parseRange(txt, n){
+  const out = new Set();
+  for (const part of String(txt).split(/[,;\s]+/).filter(Boolean)){
+    const m = part.match(/^(\d+)(?:-(\d+))?$/); if (!m) return null;
+    let a = +m[1], b = m[2] ? +m[2] : a; if (a>b) [a,b]=[b,a];
+    if (a<1 || b>n) return null;
+    for (let i=a;i<=b;i++) out.add(i-1);
+  }
+  return out.size ? [...out].sort((x,y)=>x-y) : null;
+}
+function chosenPages(){
+  const n = st.pdf.numPages, mode = $('dlPages').value;
+  if (mode==='current') return [currentPage()];
+  if (mode==='custom') return parseRange($('dlRange').value, n);
+  return [...Array(n).keys()];
+}
+function paintSave(){
+  $('fmts').querySelectorAll('button').forEach(b=>b.setAttribute('aria-checked', String(b.dataset.f===st.dlFormat)));
+  const f = st.dlFormat, pages = st.pdf ? chosenPages() : null, n = pages ? pages.length : 0;
+  $('dlRangeBox').classList.toggle('hidden', $('dlPages').value!=='custom');
+  $('dlDpiBox').classList.toggle('hidden', !['png','jpg','zip','docx'].includes(f));
+  const ext = FORMATS.find(x=>x.id===f).ext;
+  let hint;
+  if (!pages) hint = `Escribe páginas entre 1 y ${st.pdf ? st.pdf.numPages : 1}, por ejemplo 1-3, 5.`;
+  else if ((f==='png' || f==='jpg') && n>1) hint = `${n} páginas → se descargan juntas en ${baseName()}.zip (una imagen por página).`;
+  else if (f==='png' || f==='jpg') hint = `Se descarga ${baseName()}-p${pages[0]+1}.${ext}.`;
+  else if (f==='zip') hint = `Dentro: ${baseName()}.pdf y ${n} ${n===1?'imagen':'imágenes'} PNG.`;
+  else if (f==='docx') hint = 'Cada página entra en Word tal cual se ve. El texto no se puede editar en Word.';
+  else if (f==='docxText') hint = 'Solo el texto, editable en Word. Se pierden el diseño y las imágenes. Los PDF escaneados no tienen texto.';
+  else if (f==='txt') hint = 'Solo el texto del documento. Los PDF escaneados no tienen texto.';
+  else hint = `Se descarga ${baseName()}.pdf${n<st.pdf.numPages ? ` (${n} de ${st.pdf.numPages} páginas)` : ''}.`;
+  $('dlHint').textContent = hint;
+  $('dlGo').disabled = !pages;
+}
+$('saveName').oninput = paintSave;
+function openSave(){
+  if (!st.bytes){ toast('Primero abre o crea un PDF'); return; }
+  if (/\.pdf$/i.test($('saveName').value)) $('saveName').value = $('saveName').value.replace(/\.pdf$/i,'');
+  paintSave(); sheet('shSave', true);
+}
+const save = openSave;
+function progress(msg){ $('busyMsg').textContent = msg || ''; }
+
+async function triggerDownload(blob, name){
+  if (downloads){
+    try{ await downloads.save({ filename:name, data:blob }); return true; }
+    catch(e){ if (e?.code==='declined'){ toast('Descarga cancelada'); return false; } }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener'; a.style.display = 'none';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 120000);
+  return true;
+}
+
+// --- ZIP (stored entries: PNG, JPEG and PDF are already compressed)
+const CRC_T = (()=>{ const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u8){ let c = 0xFFFFFFFF; for (let i=0;i<u8.length;i++) c = CRC_T[(c^u8[i])&255] ^ (c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function makeZip(files, type){
+  const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+  const d = new Date(), time = (d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), date = ((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+  for (const f of files){
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true);
+    h.setUint16(10,time,true); h.setUint16(12,date,true); h.setUint32(14,crc,true); h.setUint32(18,data.length,true); h.setUint32(22,data.length,true);
+    h.setUint16(26,name.length,true); h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(10,0,true);
+    c.setUint16(12,time,true); c.setUint16(14,date,true); c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true);
+    c.setUint16(28,name.length,true); c.setUint32(42,offset,true);
+    central.push(new Uint8Array(c.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const size = central.reduce((a,b)=>a+b.length,0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,size,true); e.setUint32(16,offset,true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: type || 'application/zip' });
+}
+const u8 = s => new TextEncoder().encode(s);
+const xml = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+// --- Word (.docx)
+const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+function docxPackage(bodyXml, media, title){
+  const rels = media.map((m,i)=>`<Relationship Id="rIdImg${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('');
+  const files = [
+    { name:'[Content_Types].xml', data:u8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`) },
+    { name:'_rels/.rels', data:u8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`) },
+    { name:'docProps/core.xml', data:u8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(title)}</dc:title><dc:creator>MAX PDF</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().replace(/\.\d+Z$/,'Z')}</dcterms:created></cp:coreProperties>`) },
+    { name:'word/_rels/document.xml.rels', data:u8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`) },
+    { name:'word/document.xml', data:u8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W_NS}><w:body>${bodyXml}</w:body></w:document>`) },
+    ...media.map(m=>({ name:'word/media/'+m.name, data:m.data })),
+  ];
+  return makeZip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+const sectXml = (wPt, hPt) => `<w:sectPr><w:pgSz w:w="${Math.round(wPt*20)}" w:h="${Math.round(hPt*20)}"${wPt>hPt?' w:orient="landscape"':''}/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>`;
+function docxFromImages(pages, title){ // each page as one full-page picture, in a section with the page's own size
+  const media = pages.map((p,i)=>({ name:`page${i+1}.jpeg`, data:p.data }));
+  const body = pages.map((p,i)=>{
+    const cx = Math.round(p.wPt*12700*.995), cy = Math.round(p.hPt*12700*.995), last = i===pages.length-1;
+    const pic = `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${i+1}" name="Página ${i+1}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${i+1}" name="page${i+1}.jpeg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${i+1}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>${last ? '' : sectXml(p.wPt, p.hPt)}</w:pPr>${pic}</w:p>`;
+  }).join('') + sectXml(pages[pages.length-1].wPt, pages[pages.length-1].hPt);
+  return docxPackage(body, media, title);
+}
+function docxFromText(pagesLines, title){
+  const para = ln => {
+    if (!ln.trim()) return '<w:p/>';
+    const rtl = isRtl(ln);
+    return `<w:p>${rtl ? '<w:pPr><w:bidi/></w:pPr>' : ''}<w:r>${rtl ? '<w:rPr><w:rtl/></w:rPr>' : ''}<w:t xml:space="preserve">${xml(ln)}</w:t></w:r></w:p>`;
+  };
+  const body = pagesLines.map((lines,i)=>lines.map(para).join('') + (i<pagesLines.length-1 ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : '')).join('')
+    + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>';
+  return docxPackage(body, [], title);
+}
+
+// --- pages as pictures (rendered from the final PDF, so everything you added is included)
+async function renderPageBlob(doc, i, dpi, type, quality){
+  const page = await doc.getPage(i+1);
+  const base = page.getViewport({ scale:1 });
+  let scale = dpi/72;
+  const maxPx = 16e6; // stays within the canvas limit of phones
+  if (base.width*scale*base.height*scale > maxPx) scale = Math.sqrt(maxPx/(base.width*base.height));
+  const vp = page.getViewport({ scale });
+  const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
+  await page.render({ canvasContext:ctx, viewport:vp }).promise;
+  const blob = await new Promise(r=>c.toBlob(r, type, quality));
+  c.width = c.height = 0; page.cleanup();
+  return { data: new Uint8Array(await blob.arrayBuffer()), wPt: base.width, hPt: base.height };
+}
+async function pageLines(doc, i){
+  const page = await doc.getPage(i+1);
+  const tc = await page.getTextContent();
+  const lines = []; let cur = '', lastY = null, lastH = 0;
+  const newLine = gap => { if (cur.trim()) lines.push(cur.replace(/\s+$/,'')); cur = ''; if (gap && lines.length && lines[lines.length-1] !== '') lines.push(''); };
+  for (const it of tc.items){
+    if (typeof it.str !== 'string') continue;
+    const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+    if (it.str && lastY !== null){
+      const dy = Math.abs(y - lastY), ref = Math.max(h, lastH);
+      if (dy > ref*0.6) newLine(dy > ref*1.9);            // next line; a big gap means a new paragraph
+    }
+    cur += it.str;
+    if (it.str){ lastY = y; lastH = h; }
+    if (it.hasEOL && cur.trim()) newLine(false);
+  }
+  newLine(false);
+  while (lines.length && lines[lines.length-1] === '') lines.pop();
+  return lines;
+}
+async function doDownload(){
+  const pages = chosenPages(); if (!pages){ paintSave(); return; }
+  const f = st.dlFormat, base = baseName(), dpi = +$('dlDpi').value, total = pages.length;
+  sheet(null,false); busy(true); progress('Preparando…');
+  let doc = null;
+  try{
+    const full = await exportBytes();                  // the PDF with everything you added
+    let pdfOut = full;
+    if (total !== st.pdf.numPages){                    // only the chosen pages
+      const src = await PDFDocument.load(full, { ignoreEncryption:true }), d = await PDFDocument.create();
+      (await d.copyPages(src, pages)).forEach(p=>d.addPage(p)); pdfOut = await d.save();
+    }
+    if (f==='pdf'){
+      if (await triggerDownload(new Blob([pdfOut], { type:'application/pdf' }), base+'.pdf')) { st.dirty = false; toast('⬇ Descargado: '+base+'.pdf'); }
       return;
     }
-  } catch(e) {
-    if (e && e.name==='AbortError') { toast('Compartir cancelado'); return; }
-    console.warn('Compartir no disponible; se probará la descarga.',e);
-  }
-  if (downloads){
-    try{ await downloads.save({ filename:name, data:blob }); done('✓ Guardado: '+name); return; }
-    catch(e){ if (e?.code==='declined'){ toast('Guardado cancelado'); return; } if (e?.code==='rate_limited'){ toast('Espera un momento y vuelve a intentarlo'); return; } }
-  }
-  try{
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a'); a.href=url; a.download=name; a.rel='noopener'; document.body.append(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-    done('✓ PDF preparado. Revisa Descargas.');
-  } catch(err){
-    toast('No se pudo descargar desde esta vista. Abre el archivo con Chrome o Safari.');
+    doc = await pdfjsLib.getDocument({ data: pdfOut.slice(0) }).promise;
+    const idx = [...Array(doc.numPages).keys()], label = k => total>1 ? `-p${String(pages[k]+1).padStart(String(st.pdf.numPages).length,'0')}` : `-p${pages[k]+1}`;
+    if (f==='png' || f==='jpg' || f==='zip' || f==='docx'){
+      const type = f==='jpg' || f==='docx' ? 'image/jpeg' : 'image/png', ext = type==='image/png' ? 'png' : 'jpg', q = f==='docx' ? .9 : .92;
+      const imgs = [];
+      for (const k of idx){ progress(`Página ${k+1} de ${total}…`); imgs.push(await renderPageBlob(doc, k, dpi, type, q)); }
+      let blob, name;
+      if (f==='docx'){ progress('Creando el documento Word…'); blob = docxFromImages(imgs, base); name = base+'.docx'; }
+      else if (f==='zip'){ blob = makeZip([{ name: base+'.pdf', data: pdfOut }, ...imgs.map((im,k)=>({ name:`${base}${label(k)}.png`, data: im.data }))]); name = base+'.zip'; }
+      else if (imgs.length===1){ blob = new Blob([imgs[0].data], { type }); name = `${base}${label(0)}.${ext}`; }
+      else { blob = makeZip(imgs.map((im,k)=>({ name:`${base}${label(k)}.${ext}`, data: im.data }))); name = base+'.zip'; }
+      progress('Descargando…');
+      if (await triggerDownload(blob, name)) { st.dirty = false; toast('⬇ Descargado: '+name); }
+      return;
+    }
+    // text formats
+    const all = [];
+    for (const k of idx){ progress(`Leyendo el texto · página ${k+1} de ${total}…`); all.push(await pageLines(doc, k)); }
+    if (!all.some(l=>l.some(x=>x.trim()))){ toast('Este PDF no tiene texto seleccionable (parece escaneado). Descárgalo como Word «Páginas idénticas» o como imagen.'); return; }
+    let blob, name;
+    if (f==='docxText'){ blob = docxFromText(all, base); name = base+'.docx'; }
+    else { blob = new Blob(['\uFEFF' + all.map(l=>l.join('\r\n')).join('\r\n\r\n\f\r\n')], { type:'text/plain;charset=utf-8' }); name = base+'.txt'; }
+    if (await triggerDownload(blob, name)) { st.dirty = false; toast('⬇ Descargado: '+name); }
+  } catch(e){
+    console.error(e); toast('No se pudo preparar la descarga: ' + (e.message||e));
+  } finally {
+    if (doc) { try { await doc.destroy(); } catch {} }
+    busy(false); progress('');
   }
 }
 addEventListener('beforeunload', e=>{ if (window.maxpageUnsaved()){ e.preventDefault(); e.returnValue=''; } });
@@ -908,6 +1116,7 @@ setTool('pan', true);
 addEventListener('keydown', e=>{
   if (e.target.matches('input,textarea')) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k==='s'){ e.preventDefault(); openSave(); return; }
   if (mod && k==='z' && !e.shiftKey){ e.preventDefault(); undo(); }
   else if (mod && (k==='y' || (k==='z' && e.shiftKey))){ e.preventDefault(); redo(); }
   else if (mod && k==='d' && st.pick){ e.preventDefault(); duplicatePicked(); }
